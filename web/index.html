@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>SchnittWerk</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2314191f'/><path d='M9 8l14 8-14 8z' fill='%237ee0c3'/><rect x='6' y='15' width='20' height='2' fill='%23f2b544'/></svg>">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="26" height="26"><rect width="32" height="32" rx="7" fill="#1f2730"/><path d="M9 8l14 8-14 8z" fill="#7ee0c3"/><rect x="6" y="15" width="20" height="2" fill="#f2b544"/></svg>
+      <span>Schnitt<b>Werk</b></span>
+    </div>
+    <input id="projectName" class="project-name" title="Projektname – zum Ändern anklicken" spellcheck="false">
+    <span id="projectFormat" class="badge"></span>
+    <span id="saveState" class="save-state">–</span>
+    <div class="spacer"></div>
+    <button id="btnProjects" class="btn">Projekte</button>
+    <button id="btnNewProject" class="btn primary">+ Neues Projekt</button>
+  </header>
+
+  <main class="workspace">
+    <!-- Medien -->
+    <section class="panel media-panel">
+      <div class="panel-head">
+        <h2>Medien</h2>
+        <label class="btn small">Importieren
+          <input id="fileInput" type="file" multiple accept="video/*,audio/*,image/*" hidden>
+        </label>
+      </div>
+      <div id="mediaDrop" class="media-drop">
+        <div id="mediaList" class="media-list"></div>
+        <div class="drop-hint">Videos, Musik und Bilder hierher ziehen</div>
+      </div>
+      <div id="uploadState" class="upload-state"></div>
+    </section>
+
+    <!-- Vorschau -->
+    <section class="panel preview-panel">
+      <div id="stageWrap" class="stage-wrap">
+        <div id="stage" class="stage"></div>
+      </div>
+      <div class="transport">
+        <button id="btnStart" class="icon-btn" title="Zum Anfang (Pos1)">⏮</button>
+        <button id="btnBack" class="icon-btn" title="1 Bild zurück (←)">◀︎</button>
+        <button id="btnPlay" class="icon-btn play" title="Abspielen / Pause (Leertaste)">▶</button>
+        <button id="btnFwd" class="icon-btn" title="1 Bild vor (→)">▶︎</button>
+        <button id="btnEnd" class="icon-btn" title="Zum Ende (Ende)">⏭</button>
+        <div class="timecode"><span id="tcNow">00:00:00.00</span> <span class="dim">/ <span id="tcTotal">00:00:00.00</span></span></div>
+      </div>
+    </section>
+
+    <!-- Eigenschaften -->
+    <section class="panel props-panel">
+      <div class="panel-head"><h2>Eigenschaften</h2></div>
+      <div id="props" class="props"></div>
+    </section>
+
+    <!-- Zeitleiste -->
+    <section class="panel timeline-panel">
+      <div class="timeline-toolbar">
+        <button id="btnUndo" class="btn small" title="Rückgängig (Strg+Z)">↶ Rückgängig</button>
+        <button id="btnRedo" class="btn small" title="Wiederholen (Strg+Y)">↷</button>
+        <span class="sep"></span>
+        <button id="btnSplit" class="btn small" title="An der Abspielposition teilen (S)">✂ Teilen</button>
+        <button id="btnDelete" class="btn small" title="Ausgewählten Clip löschen (Entf)">🗑 Löschen</button>
+        <button id="btnAddText" class="btn small" title="Text an der Abspielposition einfügen (T)">T Text</button>
+        <span class="sep"></span>
+        <label class="toggle"><input id="chkSnap" type="checkbox" checked> Magnet</label>
+        <div class="spacer"></div>
+        <span class="dim">Zoom</span>
+        <input id="zoom" type="range" min="0" max="100" value="40">
+      </div>
+      <div class="timeline">
+        <div id="trackHeads" class="track-heads"></div>
+        <div id="tlScroll" class="tl-scroll">
+          <div id="tlContent" class="tl-content">
+            <div id="ruler" class="ruler"></div>
+            <div id="lanes" class="lanes"></div>
+            <div id="playhead" class="playhead"><div class="playhead-knob"></div></div>
+            <div id="snapLine" class="snap-line"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Dialog: Projekte -->
+  <dialog id="dlgProjects" class="dialog">
+    <h3>Projekte</h3>
+    <div id="projectList" class="project-list"></div>
+    <div class="dialog-actions"><button class="btn" data-close>Schließen</button></div>
+  </dialog>
+
+  <!-- Dialog: Neues Projekt -->
+  <dialog id="dlgNew" class="dialog">
+    <h3>Neues Projekt</h3>
+    <label class="field">Name <input id="newName" value="Neues Projekt"></label>
+    <div class="formats">
+      <label class="format-card"><input type="radio" name="fmt" value="16:9" checked><div class="ratio r169"></div><b>16:9</b><small>YouTube, Querformat</small></label>
+      <label class="format-card"><input type="radio" name="fmt" value="9:16"><div class="ratio r916"></div><b>9:16</b><small>Shorts, Reels, TikTok</small></label>
+      <label class="format-card"><input type="radio" name="fmt" value="1:1"><div class="ratio r11"></div><b>1:1</b><small>Quadratisch</small></label>
+      <label class="format-card"><input type="radio" name="fmt" value="4:5"><div class="ratio r45"></div><b>4:5</b><small>Instagram-Beitrag</small></label>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn" data-close>Abbrechen</button>
+      <button id="btnCreate" class="btn primary">Erstellen</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
