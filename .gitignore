@@ -27,3 +27,6 @@ venv/
 # Geheimnisse
 .env
 *.key
+
+# KI-Modelle (Stimmen usw., werden bei Bedarf geladen)
+models/

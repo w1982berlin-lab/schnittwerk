@@ -1077,8 +1077,11 @@ async function init() {
   try {
     await loadMedia();
     const list = await api('GET', '/api/projects');
+    // Direkt öffnen per Adresse: http://127.0.0.1:8765/?p=<projekt-id>
+    const wanted = new URLSearchParams(location.search).get('p');
     const last = localStorage.getItem('sw.project');
-    if (last && list.some((p) => p.id === last)) await openProject(last);
+    if (wanted && list.some((p) => p.id === wanted)) await openProject(wanted);
+    else if (last && list.some((p) => p.id === last)) await openProject(last);
     else if (list.length) await openProject(list[0].id);
     else await createProject('Mein erstes Projekt', '16:9');
     // Direktsprung per Adresse, z. B. http://127.0.0.1:8765/#t=12.5
