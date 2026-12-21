@@ -5,6 +5,7 @@
   <title>SchnittWerk</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/studio.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2314191f'/><path d='M9 8l14 8-14 8z' fill='%237ee0c3'/><rect x='6' y='15' width='20' height='2' fill='%23f2b544'/></svg>">
 </head>
 <body>
@@ -16,12 +17,32 @@
     <input id="projectName" class="project-name" title="Projektname – zum Ändern anklicken" spellcheck="false">
     <span id="projectFormat" class="badge"></span>
     <span id="saveState" class="save-state">–</span>
+    <nav class="view-switch">
+      <button id="tabStudio" class="view-tab active" title="Das Filmstudio mit allen Abteilungen">🎮 Studio</button>
+      <button id="tabEditor" class="view-tab" title="Der Schnitt-Editor">✂️ Schnitt</button>
+    </nav>
+    <div class="xp" title="Wie weit ist dein Film?">
+      <div class="xp-label"><span id="xpLevel">Level 1</span><span id="xpStars">⭐ 0/14</span></div>
+      <div class="xp-bar"><div id="xpFill" class="xp-fill"></div></div>
+    </div>
     <div class="spacer"></div>
     <button id="btnProjects" class="btn">Projekte</button>
     <button id="btnNewProject" class="btn primary">+ Neues Projekt</button>
   </header>
 
-  <main class="workspace">
+  <!-- ================= STUDIO ================= -->
+  <main id="studioView" class="studio">
+    <section id="studioMain" class="studio-main"></section>
+    <aside class="team-panel">
+      <h2>🧑‍🤝‍🧑 Dein Team</h2>
+      <div id="teamList" class="team-list"></div>
+      <h2>📡 Live</h2>
+      <div id="feed" class="feed"></div>
+    </aside>
+  </main>
+
+  <!-- ================= SCHNITT ================= -->
+  <main id="editorView" class="workspace" hidden>
     <!-- Medien -->
     <section class="panel media-panel">
       <div class="panel-head">
@@ -112,5 +133,6 @@
 
   <div id="toast" class="toast"></div>
   <script src="/static/app.js"></script>
+  <script src="/static/studio.js"></script>
 </body>
 </html>

@@ -1,0 +1,698 @@
+/* SchnittWerk Studio – Spielkarte, Abteilungen, KI-Team, Live-Verlauf.
+ * Mensch und KI arbeiten am selben Studio-Dokument (Server: /api/projects/<id>/studio).
+ */
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const uid = () => Math.random().toString(36).slice(2, 10);
+
+  /** Kleiner DOM-Baukasten: h('div', {class: 'x', onclick: fn}, kind1, kind2) */
+  function h(tag, props, ...kids) {
+    const e = document.createElement(tag);
+    if (props) {
+      for (const [k, v] of Object.entries(props)) {
+        if (v == null || v === false) continue;
+        if (k === 'class') e.className = v;
+        else if (k === 'style') e.style.cssText = v;
+        else if (k === 'text') e.textContent = v;
+        else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+        else if (k === 'dataset') Object.assign(e.dataset, v);
+        else if (k in e && !['list', 'form'].includes(k)) e[k] = v;
+        else e.setAttribute(k, v);
+      }
+    }
+    for (const c of kids.flat()) {
+      if (c == null || c === false) continue;
+      e.append(c.nodeType ? c : document.createTextNode(String(c)));
+    }
+    return e;
+  }
+
+  // ------------------------------------------------------------ Stammdaten
+  const AGENTS = {
+    Regisseur: '🎬', Produzentin: '👩‍💼', Autor: '✍️', Dramaturg: '🧐', Casting: '🎭',
+    Szenenbild: '🏗️', 'Art-Direktorin': '👩‍🎨', Kamera: '🎥', Bildmaler: '🖌️', Animator: '🕹️',
+    'Sprecher-Regie': '🎙️', Komponist: '🎹', Cutterin: '✂️', Übersetzer: '🌍', Prüfer: '🔍',
+  };
+  const avatar = (name) => AGENTS[name] || (/(mensch|du)/i.test(name || '') ? '🙂' : '🤖');
+
+  const CHAPTERS = {
+    1: ['Vorbereitung', 'Die Geschichte entsteht'],
+    2: ['Planung', 'Jede Kameraeinstellung wird geplant'],
+    3: ['Produktion', 'Bilder, Bewegung und Ton entstehen'],
+    4: ['Fertigstellung', 'Schneiden, prüfen, zeigen'],
+  };
+  const STATUS_TEXT = { offen: 'Noch nicht begonnen', arbeit: '⚙️ Team arbeitet …', pruefen: '👀 Bitte anschauen!', fertig: '⭐ Geschafft!' };
+
+  const INFO = {
+    idee: { what: 'Hier erzählst du, was für einen Film du willst.', tip: 'Schreib einfach ein paar Sätze – oder lass das KI-Team eine Idee erfinden!' },
+    drehbuch: { what: 'Hier wird die Geschichte mit Szenen und Dialogen geschrieben.', tip: 'Der Autor schreibt, der Dramaturg prüft – so lange, bis es richtig gut ist.' },
+    figuren: { what: 'Wer spielt mit? Aussehen, Kleidung, Charakter und Stimme.', tip: 'Je genauer das Aussehen beschrieben ist, desto gleicher sehen die Figuren in jedem Bild aus.' },
+    orte: { what: 'Wo spielt der Film? Jeder Ort bekommt Licht und Stimmung.', tip: 'Tageszeit und Licht machen viel Stimmung!' },
+    look: { what: 'Wie soll der Film aussehen? Stil und Farben für alle Bilder.', tip: 'Das „Zauberwort“ wird jedem Bild mitgegeben – so passt alles zusammen.' },
+    storyboard: { what: 'Jede Kameraeinstellung wird geplant – wie ein Comic deines Films.', tip: 'Abwechslung macht spannend: mal weit weg (Totale), mal ganz nah (Groß).' },
+    bilder: { soon: 'Schritt 6', what: 'Für jede Einstellung wird ein Bild gemalt – mit deinen Figuren an deinen Orten.' },
+    animation: { soon: 'Schritt 6', what: 'Die gemalten Bilder fangen an, sich zu bewegen.' },
+    stimmen: { soon: 'Schritt 4', what: 'Jede Figur bekommt ihre eigene Stimme – auf Deutsch, Englisch oder Farsi.' },
+    musik: { soon: 'Schritt 5', what: 'Passende Musik und Geräusche (Schritte, Wind, Türen …) für jede Szene.' },
+    schnitt: { what: 'Hier wird alles zu einem Film zusammengeschnitten.' },
+    untertitel: { soon: 'Schritt 4', what: 'Untertitel in allen Sprachen – Farsi natürlich von rechts nach links.' },
+    qualitaet: { what: 'Der Prüfer schaut sich jede Abteilung an und gibt Punkte.', tip: 'Unter 8 Punkten wird nachgebessert.' },
+    veroeffentlichen: { soon: 'Schritt 7', what: 'Fertiges Video, Vorschaubild, Titel und Beschreibung.' },
+  };
+
+  const LANGS = [['de', 'Deutsch'], ['en', 'English'], ['fa', 'فارسی']];
+  const OPTS = {
+    genre: ['Abenteuer', 'Komödie', 'Drama', 'Fantasy', 'Science-Fiction', 'Krimi', 'Grusel', 'Märchen', 'Liebe', 'Action'],
+    laenge: [[30, '30 s'], [60, '1 min'], [90, '1½ min'], [120, '2 min'], [180, '3 min']],
+    ziel: ['Kinder', 'Jugendliche', 'Erwachsene', 'Alle'],
+    format: [['16:9', '📺 16:9'], ['9:16', '📱 9:16'], ['1:1', '⬛ 1:1']],
+    stil: ['Realistischer Film', '3D-Animation', 'Anime', 'Comic', 'Knetfigur', 'Aquarell', 'Pixel-Art'],
+    rolle: ['Held', 'Freund', 'Gegenspieler', 'Nebenfigur', 'Erzähler'],
+    tageszeit: ['Morgen', 'Tag', 'Abend', 'Nacht'],
+    einstellung: ['Totale', 'Halbtotale', 'Nah', 'Groß', 'Detail'],
+    winkel: ['Augenhöhe', 'Von oben', 'Von unten', 'Über die Schulter'],
+    bewegung: ['Steht still', 'Schwenk', 'Fahrt', 'Zoom', 'Handkamera'],
+  };
+
+  const SCHEMA = {
+    idee: [
+      { k: 'titel', label: '🎬 Wie heißt dein Film?', type: 'text', ph: 'z. B. Das Licht im Leuchtturm' },
+      { k: 'idee', label: '💭 Worum geht es?', type: 'area', ph: 'Erzähl in ein paar Sätzen deine Idee …' },
+      { k: 'genre', label: '🎭 Was für ein Film?', type: 'chip', opts: OPTS.genre },
+      { k: 'laenge_sek', label: '⏱️ Wie lang?', type: 'chip', opts: OPTS.laenge },
+      { k: 'zielgruppe', label: '👀 Für wen?', type: 'chip', opts: OPTS.ziel },
+      { k: 'sprachen', label: '🗣️ Sprachen', type: 'chips', opts: LANGS },
+      { k: 'format', label: '📐 Bildformat', type: 'chip', opts: OPTS.format },
+      { k: 'stimmung', label: '🌈 Stimmung', type: 'text', ph: 'z. B. spannend, warm, lustig' },
+      { k: 'regeln', label: '🚫 Was soll NICHT vorkommen?', type: 'area', ph: 'z. B. keine Gewalt, keine Schimpfwörter' },
+    ],
+    look: [
+      { k: 'stil', label: '🖌️ Stil', type: 'chip', opts: OPTS.stil },
+      { k: 'farben', label: '🎨 Farben des Films', type: 'colors' },
+      { k: 'licht', label: '💡 Licht', type: 'area' },
+      { k: 'kamera', label: '🎥 Kamera-Gefühl', type: 'area' },
+      { k: 'prompt_vorsatz', label: '✨ Zauberwort für alle Bilder', type: 'area', ph: 'Wird jedem Bild-Auftrag vorangestellt' },
+      { k: 'verboten', label: '🚫 Was nie im Bild sein darf', type: 'area' },
+    ],
+    figuren: [
+      { k: 'rolle', label: '⭐ Rolle', type: 'chip', opts: OPTS.rolle },
+      { k: 'alter', label: '🎂 Alter', type: 'text' },
+      { k: 'aussehen', label: '👤 Aussehen', type: 'area' },
+      { k: 'kleidung', label: '👕 Kleidung', type: 'area' },
+      { k: 'charakter', label: '💛 Charakter', type: 'area' },
+      { k: 'stimme_sprache', label: '🗣️ Spricht', type: 'chip', opts: LANGS },
+      { k: 'stimme', label: '🎙️ Stimme', type: 'text', ph: 'z. B. tief und ruhig' },
+      { k: 'bild_prompt', label: '✨ Bild-Beschreibung für die KI', type: 'area' },
+      { k: 'bild', label: '🖼️ Bild', type: 'image' },
+    ],
+    orte: [
+      { k: 'beschreibung', label: '📝 Beschreibung', type: 'area' },
+      { k: 'tageszeit', label: '🕐 Tageszeit', type: 'chip', opts: OPTS.tageszeit },
+      { k: 'licht', label: '💡 Licht', type: 'text' },
+      { k: 'stimmung', label: '🌈 Stimmung', type: 'text' },
+      { k: 'bild_prompt', label: '✨ Bild-Beschreibung für die KI', type: 'area' },
+      { k: 'bild', label: '🖼️ Bild', type: 'image' },
+    ],
+    storyboard: [
+      { k: 'einstellung', label: '🔭 Wie nah?', type: 'chip', opts: OPTS.einstellung },
+      { k: 'winkel', label: '📐 Blickwinkel', type: 'chip', opts: OPTS.winkel },
+      { k: 'bewegung', label: '🎥 Kamera', type: 'chip', opts: OPTS.bewegung },
+      { k: 'beschreibung', label: '👁️ Was sieht man?', type: 'area' },
+      { k: 'dialog', label: '💬 Wer sagt was?', type: 'text' },
+      { k: 'dauer', label: '⏱️ Dauer (Sekunden)', type: 'num' },
+      { k: 'bild_prompt', label: '✨ Bild-Beschreibung für die KI', type: 'area' },
+      { k: 'bild', label: '🖼️ Bild', type: 'image' },
+    ],
+  };
+
+  // ------------------------------------------------------------ Zustand
+  const ST = {
+    pid: null, data: null, version: 0, depts: [], view: 'map', station: null,
+    saveTimers: {}, pendingRemote: false, seenFeed: 0, poll: null, wishMode: null,
+  };
+  const dept = (id) => ST.depts.find((d) => d.id === id);
+  const status = (id) => ST.data?.depts?.[id]?.status || 'offen';
+  const notify = (msg, err) => (typeof toast === 'function' ? toast(msg, err) : console.log(msg));
+
+  async function api(method, url, body) {
+    const r = await fetch(url, {
+      method, headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!r.ok) {
+      let m = r.statusText;
+      try { m = (await r.json()).detail || m; } catch { /* egal */ }
+      throw new Error(m);
+    }
+    return r.json();
+  }
+
+  // ------------------------------------------------------------ Laden & Live-Abgleich
+  async function open(pid) {
+    ST.pid = pid;
+    if (!ST.depts.length) ST.depts = (await api('GET', '/api/studio/departments')).departments;
+    await reload();
+    ST.seenFeed = Math.max(0, ...(ST.data.verlauf || []).map((v) => v.t));
+    renderAll();
+    clearInterval(ST.poll);
+    ST.poll = setInterval(checkRemote, 1500);
+  }
+
+  async function reload() {
+    ST.data = await api('GET', `/api/projects/${ST.pid}/studio`);
+    ST.version = ST.data.version;
+  }
+
+  const editing = () => {
+    const a = document.activeElement;
+    return a && $('#studioMain').contains(a) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName);
+  };
+
+  async function checkRemote() {
+    if (!ST.pid || Object.keys(ST.saveTimers).length) return;
+    try {
+      const v = await api('GET', `/api/projects/${ST.pid}/studio/version`);
+      if (v.version === ST.version) return;
+      await reload();
+      renderSide();
+      if (editing()) ST.pendingRemote = true;   // nicht beim Tippen stören
+      else renderMain();
+    } catch { /* Server kurz weg – nächster Versuch */ }
+  }
+
+  document.addEventListener('focusout', () => {
+    setTimeout(() => {
+      if (ST.pendingRemote && !editing()) { ST.pendingRemote = false; renderMain(); }
+    }, 120);
+  });
+
+  function save(sec) {
+    clearTimeout(ST.saveTimers[sec]);
+    ST.saveTimers[sec] = setTimeout(async () => {
+      try {
+        const r = await api('PUT', `/api/projects/${ST.pid}/studio/${sec}`, { data: ST.data[sec], by: 'Mensch' });
+        ST.version = r.version;
+        if (ST.data.depts[sec]?.status === 'offen') { ST.data.depts[sec].status = 'arbeit'; renderSide(); }
+      } catch (e) { notify('Speichern fehlgeschlagen: ' + e.message, true); }
+      delete ST.saveTimers[sec];
+    }, 600);
+  }
+
+  // ------------------------------------------------------------ Aktionen
+  async function giveTask(deptId, text) {
+    await api('POST', `/api/projects/${ST.pid}/tasks`, { dept: deptId, text, by: 'Mensch' });
+    await reload();
+    renderAll();
+    notify(`🤖 Auftrag an ${dept(deptId).agent} geschickt!`);
+  }
+
+  async function approve(deptId) {
+    await api('POST', `/api/projects/${ST.pid}/studio/${deptId}/status`, { status: 'fertig', by: 'Mensch' });
+    await reload();
+    notify('⭐ Super! Station geschafft!');
+    ST.view = 'map';
+    renderAll();
+  }
+
+  function nextStation() {
+    return ST.depts.find((d) => !INFO[d.id].soon && status(d.id) !== 'fertig') || null;
+  }
+
+  function go(view, station = null) {
+    ST.view = view;
+    ST.station = station;
+    ST.wishMode = null;
+    renderMain();
+    $('#studioMain').scrollTop = 0;
+  }
+
+  // ------------------------------------------------------------ Darstellung
+  function renderAll() { renderSide(); renderMain(); }
+
+  function renderSide() {
+    renderXp();
+    renderTeam();
+    renderFeed();
+  }
+
+  function renderXp() {
+    if (!ST.data) return;
+    const done = ST.depts.filter((d) => status(d.id) === 'fertig').length;
+    const next = nextStation();
+    const ch = next ? next.chapter : 4;
+    $('#xpLevel').textContent = `Level ${ch} · ${CHAPTERS[ch][0]}`;
+    $('#xpStars').textContent = `⭐ ${done}/${ST.depts.length}`;
+    $('#xpFill').style.width = (done / ST.depts.length) * 100 + '%';
+  }
+
+  function renderTeam() {
+    const box = $('#teamList');
+    box.innerHTML = '';
+    const now = Date.now() / 1000;
+    const recent = new Set((ST.data?.verlauf || []).filter((v) => now - v.t < 90).map((v) => v.by));
+    const busyAgents = new Set();
+    for (const d of ST.depts) if (status(d.id) === 'arbeit') busyAgents.add(ST.data.depts[d.id].by || d.agent);
+    for (const t of ST.data?.aufgaben || []) if (t.status === 'arbeit' || t.status === 'offen') busyAgents.add(t.agent);
+    for (const name of Object.keys(AGENTS)) {
+      const busy = busyAgents.has(name) || recent.has(name);
+      box.append(h('div', { class: 'agent' + (busy ? ' busy' : ''), title: name },
+        h('div', { class: 'av', text: AGENTS[name] }),
+        h('div', { class: 'an', text: name }),
+        h('div', { class: 'as', text: busy ? 'arbeitet …' : 'bereit' })));
+    }
+  }
+
+  function ago(t) {
+    const s = Math.max(0, Date.now() / 1000 - t);
+    if (s < 60) return 'gerade eben';
+    if (s < 3600) return `vor ${Math.floor(s / 60)} min`;
+    if (s < 86400) return `vor ${Math.floor(s / 3600)} h`;
+    return new Date(t * 1000).toLocaleDateString('de-DE');
+  }
+
+  function renderFeed() {
+    const box = $('#feed');
+    box.innerHTML = '';
+    const items = (ST.data?.verlauf || []).slice(-40).reverse();
+    if (!items.length) {
+      box.append(h('div', { class: 'feed-empty', text: 'Noch ist es ruhig im Studio. Gib dem Team einen Auftrag! 🤖' }));
+      return;
+    }
+    for (const v of items) {
+      const d = dept(v.dept);
+      box.append(h('div', { class: 'feed-item' + (v.t > ST.seenFeed ? ' fresh' : '') },
+        h('span', { class: 'fi-av', text: avatar(v.by) }),
+        h('div', null,
+          h('b', { text: v.by }), ' ', d ? `${d.icon} ` : '', v.text,
+          h('div', { class: 'fi-t', text: ago(v.t) }))));
+    }
+    ST.seenFeed = Math.max(ST.seenFeed, ...items.map((v) => v.t));
+  }
+
+  function renderMain() {
+    if (!ST.data) return;
+    const main = $('#studioMain');
+    main.innerHTML = '';
+    if (ST.view === 'station' && ST.station) main.append(renderStation(ST.station));
+    else main.append(renderMap());
+    renderXp();
+  }
+
+  // ---------- Karte
+  function renderMap() {
+    const wrap = h('div');
+    const title = ST.data.idee?.titel || S?.project?.name || 'Dein Film';
+    const next = nextStation();
+    const allEmpty = ST.depts.every((d) => status(d.id) === 'offen');
+    wrap.append(h('div', { class: 'hero' },
+      h('h1', null, `🎬 ${title}`, h('small', { text: 'Dein Filmstudio – klick auf eine Station!' })),
+      next && h('button', { class: 'big-btn', onclick: () => go('station', next.id) }, `▶ Weiter: ${next.icon} ${next.name}`),
+      allEmpty && h('button', {
+        class: 'big-btn pink',
+        title: 'Das KI-Team plant den ganzen Film: Idee, Drehbuch, Figuren, Orte, Look und Storyboard',
+        onclick: () => giveTask('idee', 'Ganzen Film planen: Idee, Drehbuch, Figuren, Orte, Look und Storyboard'),
+      }, '🤖 KI-Team: Plant mir einen Film!')));
+
+    for (const ch of [1, 2, 3, 4]) {
+      const stations = h('div', { class: 'stations' });
+      for (const d of ST.depts.filter((x) => x.chapter === ch)) {
+        const st = status(d.id);
+        const soon = !!INFO[d.id].soon;
+        stations.append(h('div', {
+          class: `station st-${st}` + (next?.id === d.id ? ' next' : '') + (soon && st === 'offen' ? ' soon' : ''),
+          title: INFO[d.id].what, onclick: () => go('station', d.id),
+        },
+          h('span', { class: 's-star', text: '⭐' }),
+          h('span', { class: 's-icon', text: d.icon }),
+          h('span', { class: 's-name', text: d.name }),
+          h('span', { class: 's-state', text: soon && st === 'offen' ? `🔜 ${INFO[d.id].soon}` : STATUS_TEXT[st].replace(/^.. /, '') })));
+      }
+      wrap.append(h('div', { class: 'chapter' },
+        h('div', { class: 'chapter-head' },
+          h('div', { class: 'chapter-num', text: ch }),
+          h('h2', { text: CHAPTERS[ch][0] }),
+          h('span', { class: 'chapter-sub', text: '– ' + CHAPTERS[ch][1] })),
+        stations));
+    }
+    return wrap;
+  }
+
+  // ---------- Stationsseite
+  function renderStation(id) {
+    const d = dept(id);
+    const info = INFO[id];
+    const st = status(id);
+    const wrap = h('div');
+    wrap.append(h('div', { class: 'st-top' },
+      h('button', { class: 'back-btn', onclick: () => go('map') }, '⬅ Karte'),
+      h('div', { class: 'st-title' },
+        h('span', { class: 's-icon', text: d.icon }),
+        h('div', null, h('h1', { text: d.name }), h('p', { text: info.what }))),
+      h('span', { class: `st-badge st-${st}`, text: STATUS_TEXT[st] })));
+
+    if (info.soon) {
+      wrap.append(h('div', { class: 'soon-box' },
+        h('span', { class: 'e-icon', text: d.icon }),
+        h('h2', { text: `Kommt bald! (${info.soon})` }),
+        h('p', { text: info.what }),
+        h('p', { text: `Hier wird ${d.agent} ${avatar(d.agent)} arbeiten. Wir bauen diese Abteilung gerade.` })));
+      return wrap;
+    }
+    if (id === 'schnitt') {
+      wrap.append(h('div', { class: 'soon-box' },
+        h('span', { class: 'e-icon', text: '✂️' }),
+        h('h2', { text: 'Ab in den Schneideraum!' }),
+        h('p', { text: 'Hier setzt du alles zusammen: Videos, Bilder, Musik und Texte auf der Zeitleiste.' }),
+        h('button', { class: 'big-btn', style: 'margin-top:14px', onclick: () => showView('editor') }, '✂️ Schnitt öffnen')));
+      wrap.append(actionBar(id, st, false));
+      return wrap;
+    }
+
+    wrap.append(actionBar(id, st, true));
+    if (info.tip) wrap.append(h('div', { class: 'tip' }, h('span', { text: '💡' }), h('div', null, h('b', { text: 'Tipp: ' }), info.tip)));
+
+    const content = {
+      idee: () => objectForm('idee', SCHEMA.idee),
+      look: () => objectForm('look', SCHEMA.look),
+      figuren: () => listCards('figuren', SCHEMA.figuren, { nameKey: 'name', namePh: 'Name der Figur', addLabel: '➕ Neue Figur', emptyIcon: '🎭' }),
+      orte: () => listCards('orte', SCHEMA.orte, { nameKey: 'name', namePh: 'Name des Ortes', addLabel: '➕ Neuer Ort', emptyIcon: '🏰' }),
+      drehbuch: renderScript,
+      storyboard: renderStoryboard,
+      qualitaet: renderReviews,
+    }[id];
+    if (content) wrap.append(content());
+    return wrap;
+  }
+
+  function actionBar(id, st, withAi) {
+    const d = dept(id);
+    const wishText = h('textarea', { dir: 'auto', placeholder: 'Was soll das Team machen? (Du kannst es auch leer lassen)' });
+    const wish = h('div', { class: 'wish-box' + (ST.wishMode ? ' open' : '') }, wishText,
+      h('button', {
+        class: 'big-btn pink small',
+        onclick: async () => {
+          const t = wishText.value.trim();
+          const text = ST.wishMode === 'revise' ? `Bitte überarbeiten: ${t || 'Mach es noch besser!'}` : t;
+          ST.wishMode = null;
+          await giveTask(id, text);
+        },
+      }, '🚀 Los!'));
+    const openWish = (mode) => {
+      ST.wishMode = ST.wishMode === mode ? null : mode;
+      wish.classList.toggle('open', !!ST.wishMode);
+      wishText.placeholder = mode === 'revise' ? 'Was soll besser werden?' : 'Was soll das Team machen? (Du kannst es auch leer lassen)';
+      if (ST.wishMode) wishText.focus();
+    };
+    const hint = {
+      offen: `Fang selbst an – oder lass ${d.agent} ${avatar(d.agent)} das machen!`,
+      arbeit: `${d.agent} ${avatar(d.agent)} arbeitet gerade daran. Schau rechts im Live-Verlauf zu!`,
+      pruefen: 'Das Team ist fertig. Schau es dir an! Passt alles?',
+      fertig: 'Diese Station ist geschafft. Du kannst trotzdem noch etwas ändern.',
+    }[st];
+    return h('div', { class: 'action-bar' },
+      h('div', { class: 'hint', text: hint }),
+      withAi && h('button', { class: 'big-btn pink small', onclick: () => openWish('task') }, `🤖 ${d.agent}, mach das!`),
+      st !== 'offen' && withAi && h('button', { class: 'big-btn ghost small', onclick: () => openWish('revise') }, '🔁 Noch besser machen'),
+      st !== 'fertig' && h('button', { class: 'big-btn small', onclick: () => approve(id) }, '✅ Passt! Fertig'),
+      wish);
+  }
+
+  // ---------- Formular-Bausteine
+  const optVal = (o) => (Array.isArray(o) ? o[0] : o);
+  const optLabel = (o) => (Array.isArray(o) ? o[1] : o);
+
+  function field(obj, f, sec, onChange) {
+    const changed = () => { save(sec); onChange?.(); };
+    const v = obj[f.k];
+    let control;
+    switch (f.type) {
+      case 'text':
+        control = h('input', { type: 'text', dir: 'auto', value: v ?? '', placeholder: f.ph || '', oninput: (e) => { obj[f.k] = e.target.value; changed(); } });
+        break;
+      case 'num':
+        control = h('input', { type: 'number', min: 0, step: 0.5, value: v ?? '', oninput: (e) => { obj[f.k] = e.target.value === '' ? null : +e.target.value; changed(); } });
+        break;
+      case 'area':
+        control = h('textarea', { dir: 'auto', value: v ?? '', placeholder: f.ph || '', oninput: (e) => { obj[f.k] = e.target.value; changed(); } });
+        break;
+      case 'chip':
+      case 'chips': {
+        control = h('div', { class: 'chips' });
+        const multi = f.type === 'chips';
+        for (const o of f.opts) {
+          const val = optVal(o);
+          const on = multi ? (v || []).includes(val) : v === val;
+          control.append(h('span', {
+            class: 'chip' + (on ? ' on' : ''), text: optLabel(o),
+            onclick: (e) => {
+              if (multi) {
+                const arr = new Set(obj[f.k] || []);
+                arr.has(val) ? arr.delete(val) : arr.add(val);
+                obj[f.k] = [...arr];
+                e.target.classList.toggle('on');
+              } else {
+                obj[f.k] = obj[f.k] === val ? '' : val;
+                control.querySelectorAll('.chip').forEach((c) => c.classList.remove('on'));
+                if (obj[f.k] === val) e.target.classList.add('on');
+              }
+              changed();
+            },
+          }));
+        }
+        break;
+      }
+      case 'colors': {
+        control = h('div', { class: 'colors' });
+        const draw = () => {
+          control.innerHTML = '';
+          (obj[f.k] || []).forEach((c, i) => control.append(h('input', {
+            type: 'color', value: c, title: 'Klick = ändern, Doppelklick = entfernen',
+            oninput: (e) => { obj[f.k][i] = e.target.value; changed(); },
+            ondblclick: () => { obj[f.k].splice(i, 1); draw(); changed(); },
+          })));
+          control.append(h('button', {
+            class: 'tool-btn', text: '+', title: 'Farbe hinzufügen',
+            onclick: () => { obj[f.k] = [...(obj[f.k] || []), '#1ff4ff']; draw(); changed(); },
+          }));
+        };
+        draw();
+        break;
+      }
+      case 'image': {
+        const prev = h('div', { class: 'img-prev', text: v ? '' : '🖼️' });
+        if (v) prev.style.backgroundImage = `url("${v}")`;
+        const file = h('input', {
+          type: 'file', accept: 'image/*', hidden: true,
+          onchange: async (e) => {
+            const fl = e.target.files[0];
+            if (!fl) return;
+            try {
+              const item = await uploadFile(fl);       // aus app.js
+              obj[f.k] = '/media/' + encodeURIComponent(item.file);
+              prev.textContent = '';
+              prev.style.backgroundImage = `url("${obj[f.k]}")`;
+              changed();
+              loadMedia?.();
+            } catch (err) { notify(err.message, true); }
+          },
+        });
+        control = h('div', { class: 'img-box' }, prev,
+          h('div', { style: 'display:flex;flex-direction:column;gap:6px' },
+            h('button', { class: 'big-btn ghost small', onclick: () => file.click() }, '📁 Bild wählen'),
+            v && h('button', { class: 'big-btn ghost small', onclick: () => { obj[f.k] = ''; changed(); renderMain(); } }, '✕ Entfernen'),
+            h('small', { class: 'dim', text: 'Später malt der Bildmaler 🖌️ das Bild automatisch.' })),
+          file);
+        break;
+      }
+      case 'select':
+        control = h('select', {
+          onchange: (e) => { obj[f.k] = e.target.value; changed(); },
+        }, ...f.opts().map(([val, label]) => h('option', { value: val, text: label, selected: (v || '') === val })));
+        break;
+      default:
+        control = h('span', { text: '?' });
+    }
+    const isInput = ['text', 'num', 'area', 'select'].includes(f.type);
+    return h(isInput ? 'label' : 'div', { class: 'f' }, h('span', { text: f.label }), control);
+  }
+
+  function objectForm(sec, schema) {
+    const obj = ST.data[sec];
+    const card = h('div', { class: 'card' });
+    const grid = h('div', { class: 'grid-2' });
+    for (const f of schema) {
+      const el = field(obj, f, sec);
+      if (f.type === 'area' || f.type === 'chip' || f.type === 'chips' || f.type === 'colors') card.append(el);
+      else grid.append(el);
+    }
+    card.prepend(grid);
+    return card;
+  }
+
+  function cardTools(list, i, sec) {
+    return h('div', { class: 'card-tools' },
+      i > 0 && h('button', { class: 'tool-btn', title: 'Nach oben', text: '▲', onclick: () => { [list[i - 1], list[i]] = [list[i], list[i - 1]]; save(sec); renderMain(); } }),
+      i < list.length - 1 && h('button', { class: 'tool-btn', title: 'Nach unten', text: '▼', onclick: () => { [list[i + 1], list[i]] = [list[i], list[i + 1]]; save(sec); renderMain(); } }),
+      h('button', {
+        class: 'tool-btn del', title: 'Löschen', text: '🗑',
+        onclick: () => { if (confirm('Wirklich löschen?')) { list.splice(i, 1); save(sec); renderMain(); } },
+      }));
+  }
+
+  function listCards(sec, schema, o) {
+    const list = ST.data[sec];
+    const wrap = h('div');
+    if (!list.length) wrap.append(h('div', { class: 'empty-big' }, h('span', { class: 'e-icon', text: o.emptyIcon }), 'Hier ist noch niemand. Leg los oder frag das KI-Team!'));
+    list.forEach((item, i) => {
+      item.id ||= uid();
+      const grid = h('div', { class: 'grid-2' });
+      const big = [];
+      for (const f of schema) {
+        const el = field(item, f, sec);
+        if (['area', 'chip', 'chips', 'image'].includes(f.type)) big.push(el); else grid.append(el);
+      }
+      wrap.append(h('div', { class: 'card' },
+        h('div', { class: 'card-head' },
+          h('span', { class: 'num', text: `#${i + 1}` }),
+          h('input', { class: 'title-input', type: 'text', dir: 'auto', value: item[o.nameKey] || '', placeholder: o.namePh, oninput: (e) => { item[o.nameKey] = e.target.value; save(sec); } }),
+          cardTools(list, i, sec)),
+        grid, ...big));
+    });
+    wrap.append(h('button', { class: 'add-btn', onclick: () => { list.push({ id: uid() }); save(sec); renderMain(); } }, o.addLabel));
+    return wrap;
+  }
+
+  // ---------- Drehbuch
+  function renderScript() {
+    const sc = ST.data.drehbuch;
+    sc.szenen ||= [];
+    const wrap = h('div');
+    wrap.append(h('div', { class: 'card' },
+      field(sc, { k: 'logline', label: '⚡ Die Geschichte in einem Satz', type: 'text', ph: 'Wer will was – und was steht im Weg?' }, 'drehbuch'),
+      field(sc, { k: 'zusammenfassung', label: '📖 Zusammenfassung', type: 'area' }, 'drehbuch')));
+
+    const figOpts = () => [['', '— Erzähler / Aktion —'], ...ST.data.figuren.map((f) => [f.id, f.name || 'Ohne Namen'])];
+    const ortOpts = () => [['', '— Ort wählen —'], ...ST.data.orte.map((o) => [o.id, o.name || 'Ohne Namen'])];
+
+    if (!sc.szenen.length) wrap.append(h('div', { class: 'empty-big' }, h('span', { class: 'e-icon', text: '✍️' }), 'Noch keine Szenen. Schreib die erste – oder frag den Autor!'));
+    sc.szenen.forEach((s, i) => {
+      s.id ||= uid();
+      s.zeilen ||= [];
+      const lines = h('div', { class: 'lines' });
+      s.zeilen.forEach((z, j) => {
+        z.id ||= uid();
+        lines.append(h('div', { class: 'line-row' },
+          h('select', { onchange: (e) => { z.figur_id = e.target.value; save('drehbuch'); } },
+            ...figOpts().map(([v, l]) => h('option', { value: v, text: l, selected: (z.figur_id || '') === v }))),
+          h('input', { type: 'text', dir: 'auto', value: z.text || '', placeholder: 'Was wird gesagt oder getan?', oninput: (e) => { z.text = e.target.value; save('drehbuch'); } }),
+          h('input', { type: 'text', dir: 'auto', value: z.gefuehl || '', placeholder: 'Gefühl 😊', oninput: (e) => { z.gefuehl = e.target.value; save('drehbuch'); } }),
+          h('button', { class: 'tool-btn del', text: '✕', title: 'Zeile löschen', onclick: () => { s.zeilen.splice(j, 1); save('drehbuch'); renderMain(); } })));
+      });
+      lines.append(h('button', { class: 'add-line', onclick: () => { s.zeilen.push({ id: uid(), figur_id: '', text: '' }); save('drehbuch'); renderMain(); } }, '➕ Zeile'));
+
+      wrap.append(h('div', { class: 'card' },
+        h('div', { class: 'card-head' },
+          h('span', { class: 'num', text: `Szene ${i + 1}` }),
+          h('input', { class: 'title-input', type: 'text', dir: 'auto', value: s.titel || '', placeholder: 'Titel der Szene', oninput: (e) => { s.titel = e.target.value; save('drehbuch'); } }),
+          cardTools(sc.szenen, i, 'drehbuch')),
+        h('div', { class: 'grid-2' },
+          field(s, { k: 'ort_id', label: '🏰 Ort', type: 'select', opts: ortOpts }, 'drehbuch'),
+          field(s, { k: 'tageszeit', label: '🕐 Tageszeit', type: 'chip', opts: OPTS.tageszeit }, 'drehbuch')),
+        field(s, { k: 'handlung', label: '🎬 Was passiert?', type: 'area' }, 'drehbuch'),
+        h('div', { class: 'f' }, h('span', { text: '💬 Dialog & Aktion' }), lines)));
+    });
+    wrap.append(h('button', { class: 'add-btn', onclick: () => { sc.szenen.push({ id: uid(), titel: '', zeilen: [] }); save('drehbuch'); renderMain(); } }, '➕ Neue Szene'));
+    return wrap;
+  }
+
+  // ---------- Storyboard
+  function renderStoryboard() {
+    const shots = ST.data.storyboard;
+    const scenes = ST.data.drehbuch.szenen || [];
+    const wrap = h('div');
+    if (!scenes.length && !shots.length) {
+      wrap.append(h('div', { class: 'empty-big' }, h('span', { class: 'e-icon', text: '🎬' }), 'Zuerst braucht es ein Drehbuch mit Szenen. Dann kann die Kamera planen!'));
+      return wrap;
+    }
+    const groups = scenes.map((s, i) => ({ id: s.id, label: `Szene ${i + 1}: ${s.titel || ''}` }));
+    if (shots.some((x) => !scenes.find((s) => s.id === x.szene_id))) groups.push({ id: null, label: 'Ohne Szene' });
+    let total = 0;
+    for (const g of groups) {
+      wrap.append(h('div', { class: 'shot-scene', text: `🎬 ${g.label}` }));
+      const mine = shots.filter((x) => (g.id ? x.szene_id === g.id : !scenes.find((s) => s.id === x.szene_id)));
+      mine.forEach((shot, n) => {
+        shot.id ||= uid();
+        total += +shot.dauer || 0;
+        const idx = shots.indexOf(shot);
+        const grid = h('div', { class: 'grid-2' });
+        const big = [];
+        for (const f of SCHEMA.storyboard) {
+          const el = field(shot, f, 'storyboard');
+          if (['area', 'chip', 'image'].includes(f.type)) big.push(el); else grid.append(el);
+        }
+        wrap.append(h('div', { class: 'card' },
+          h('div', { class: 'card-head' },
+            h('span', { class: 'num', text: `📷 Einstellung ${n + 1}` }),
+            h('span', { style: 'flex:1' }),
+            cardTools(shots, idx, 'storyboard')),
+          grid, ...big));
+      });
+      if (g.id) {
+        wrap.append(h('button', {
+          class: 'add-line', style: 'margin-bottom:10px',
+          onclick: () => {
+            const lastIdx = shots.map((x) => x.szene_id).lastIndexOf(g.id);
+            const shot = { id: uid(), szene_id: g.id, einstellung: 'Halbtotale', dauer: 4 };
+            shots.splice(lastIdx < 0 ? shots.length : lastIdx + 1, 0, shot);
+            save('storyboard');
+            renderMain();
+          },
+        }, '➕ Einstellung'));
+      }
+    }
+    wrap.prepend(h('div', { class: 'tip' }, h('span', { text: '⏱️' }), h('div', null, h('b', { text: 'Filmlänge laut Storyboard: ' }), `${Math.round(total)} Sekunden · ${shots.length} Einstellungen`)));
+    return wrap;
+  }
+
+  // ---------- Qualität
+  function renderReviews() {
+    const list = [...(ST.data.pruefungen || [])].reverse();
+    const wrap = h('div');
+    if (!list.length) {
+      wrap.append(h('div', { class: 'empty-big' }, h('span', { class: 'e-icon', text: '🔍' }), 'Der Prüfer hat noch nichts geprüft.'));
+      return wrap;
+    }
+    for (const r of list) {
+      const d = dept(r.dept);
+      wrap.append(h('div', { class: 'card review' },
+        h('div', { class: 'r-score ' + (r.passed ? 'ok' : 'bad'), text: `${r.score}/10` }),
+        h('div', null,
+          h('div', { style: 'font-weight:800;margin-bottom:4px' }, `${d?.icon || ''} ${d?.name || r.dept} · ${avatar(r.by)} ${r.by} · ${r.passed ? '✅ bestanden' : '🔁 nachbessern'}`),
+          h('div', { class: 'r-notes', dir: 'auto', text: r.notes }),
+          h('div', { class: 'fi-t dim', text: ago(r.t) }))));
+    }
+    return wrap;
+  }
+
+  // ------------------------------------------------------------ Ansicht wechseln
+  function showView(v) {
+    const studio = v !== 'editor';
+    $('#studioView').hidden = !studio;
+    $('#editorView').hidden = studio;
+    $('#tabStudio').classList.toggle('active', studio);
+    $('#tabEditor').classList.toggle('active', !studio);
+    localStorage.setItem('sw.view', studio ? 'studio' : 'editor');
+    if (!studio) {
+      requestAnimationFrame(() => { try { fitStage(); renderTimeline(); } catch { /* noch kein Projekt */ } });
+    } else if (typeof pause === 'function' && S?.playing) pause();
+  }
+
+  $('#tabStudio').addEventListener('click', () => showView('studio'));
+  $('#tabEditor').addEventListener('click', () => showView('editor'));
+  showView(localStorage.getItem('sw.view') === 'editor' ? 'editor' : 'studio');
+  setInterval(() => ST.data && renderFeed(), 30000);   // „vor x min“ aktuell halten
+
+  window.studioOpen = (pid) => open(pid).catch((e) => notify('Studio: ' + e.message, true));
+  window.Studio = { go, showView, state: ST };
+})();

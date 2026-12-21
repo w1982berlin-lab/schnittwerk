@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import ffmpeg_tools as ff
+from . import studio
 
 ROOT = Path(__file__).resolve().parent.parent
 MEDIA_DIR = ROOT / "media"
@@ -43,7 +44,8 @@ async def _lifespan(_app):
     yield
 
 
-app = FastAPI(title="SchnittWerk", version="0.1.0", lifespan=_lifespan)
+app = FastAPI(title="SchnittWerk", version="0.2.0", lifespan=_lifespan)
+app.include_router(studio.router)
 
 
 # ---------------------------------------------------------------- Hilfen
@@ -267,6 +269,8 @@ def _project_path(project_id: str) -> Path:
 def list_projects():
     out = []
     for p in PROJECT_DIR.glob("*.json"):
+        if p.name.endswith(".studio.json"):
+            continue
         data = _read_json(p, None)
         if data:
             out.append({k: data.get(k) for k in ("id", "name", "format", "modified")})
@@ -311,6 +315,7 @@ def save_project(project_id: str, project: dict):
 @app.delete("/api/projects/{project_id}")
 def delete_project(project_id: str):
     _project_path(project_id).unlink(missing_ok=True)
+    (PROJECT_DIR / f"{project_id}.studio.json").unlink(missing_ok=True)
     return {"ok": True}
 
 

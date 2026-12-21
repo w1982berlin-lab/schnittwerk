@@ -929,6 +929,7 @@ async function openProject(id) {
   $('#saveState').textContent = 'Gespeichert ✓';
   buildStage();
   afterChangeNoSave();
+  window.studioOpen?.(p.id);
 }
 function afterChangeNoSave() {
   renderTimeline();
@@ -1052,6 +1053,7 @@ function setupUi() {
   // Tastatur
   window.addEventListener('keydown', (e) => {
     const tag = document.activeElement?.tagName;
+    if ($('#editorView').hidden) return;   // Tastenkürzel nur im Schnitt-Editor
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || document.querySelector('dialog[open]')) return;
     const k = e.key;
     if (k === ' ') { e.preventDefault(); S.playing ? pause() : play(); }

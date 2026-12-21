@@ -1,20 +1,22 @@
 :root {
-  --bg: #0f1317;
-  --panel: #161c22;
-  --panel-2: #1c242c;
-  --line: #2a343e;
-  --text: #dfe6ec;
-  --dim: #8796a4;
-  --accent: #7ee0c3;      /* Mint */
-  --accent-2: #f2b544;    /* Bernstein */
-  --danger: #ef6f6c;
-  --video: #3f7fbf;
-  --audio: #3e9e7c;
-  --text-clip: #b0679f;
+  --bg: #090a1a;
+  --panel: #12132b;
+  --panel-2: #1a1c3d;
+  --line: #2c2f63;
+  --text: #eef0ff;
+  --dim: #9298c9;
+  --accent: #1ff4ff;      /* Neon-Cyan */
+  --accent-2: #ffd23d;    /* Gold */
+  --pink: #ff3df2;        /* Neon-Pink */
+  --lime: #8dff4a;        /* Neon-Grün */
+  --danger: #ff5577;
+  --video: #3a6dff;
+  --audio: #12b58a;
+  --text-clip: #c23bd8;
   --head-w: 132px;
   --track-h: 58px;
   --ruler-h: 26px;
-  font-family: "Segoe UI", system-ui, sans-serif;
+  font-family: "Bahnschrift", "Segoe UI", system-ui, sans-serif;
   font-size: 13px;
   color-scheme: dark;
 }
@@ -44,7 +46,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   padding: 6px 12px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
 }
 .btn:hover { border-color: var(--accent); }
-.btn.primary { background: var(--accent); color: #0d1a16; border-color: var(--accent); font-weight: 600; }
+.btn.primary { background: var(--accent); color: #04121a; border-color: var(--accent); font-weight: 600; }
 .btn.primary:hover { filter: brightness(1.08); }
 .btn.small { padding: 3px 9px; font-size: 12px; }
 .btn:disabled { opacity: .4; cursor: default; border-color: var(--line); }
@@ -99,7 +101,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .transport { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
 .icon-btn { width: 34px; height: 30px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); cursor: pointer; }
 .icon-btn:hover { border-color: var(--accent); }
-.icon-btn.play { width: 46px; background: var(--accent); color: #0d1a16; border-color: var(--accent); font-size: 15px; }
+.icon-btn.play { width: 46px; background: var(--accent); color: #04121a; border-color: var(--accent); font-size: 15px; }
 .timecode { margin-left: 14px; font-family: Consolas, monospace; font-size: 14px; }
 .dim { color: var(--dim); }
 
