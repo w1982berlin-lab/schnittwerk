@@ -212,6 +212,69 @@ def export_mp4():
     assert (info["width"], info["height"]) == (960, 540)
 
 
+def _export_wait(pid, quality="vorschau"):
+    job = call("POST", f"/api/projects/{pid}/export", {"quality": quality, "by": "Test"})
+    for _ in range(480):
+        j = call("GET", f"/api/projects/{pid}/export")
+        if not j["running"]:
+            break
+        time.sleep(0.5)
+    assert not j["error"], j["error"]
+    return job, j, ROOT / "exports" / Path(j["file"]).name
+
+
+@test
+def export_zwischenspeicher():
+    """Zweiter Export ohne Änderung: keine Einstellung wird neu gerendert."""
+    job, j, path = _export_wait(CTX["pid"])
+    assert job.get("segments_new") == 0, job
+    path.unlink(missing_ok=True)
+
+
+def _band_rms(path: Path, start: float, dur: float) -> float:
+    """Lautstärke (dB) des 1-kHz-Testtons in einem Zeitfenster."""
+    from server import ffmpeg_tools as ff
+    r = subprocess.run([ff.FFMPEG, "-v", "info", "-ss", f"{start:.2f}", "-t", f"{dur:.2f}", "-i", str(path),
+                        "-af", "bandpass=f=1000:width_type=h:w=40,bandpass=f=1000:width_type=h:w=40,volumedetect",
+                        "-vn", "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    line = next(l for l in r.stderr.splitlines() if "mean_volume" in l)
+    return float(line.split("mean_volume:")[1].split("dB")[0])
+
+
+@test
+def export_musik_ducking():
+    """Musik auf A2 wird leiser, solange auf A1 gesprochen wird."""
+    from server import ffmpeg_tools as ff
+    pid = CTX["pid"]
+    proj = call("GET", f"/api/projects/{pid}")
+    a1 = next(t for t in proj["tracks"] if t["kind"] == "audio")
+    a2 = [t for t in proj["tracks"] if t["kind"] == "audio"][1]
+    speech = sorted(a1["clips"], key=lambda c: c["start"])
+    assert speech, "keine Sprache auf A1"
+    total = max(c["start"] + c["dur"] for t in proj["tracks"] for c in t["clips"])
+    tone = Path(tempfile.gettempdir()) / "sw_test_ton.wav"
+    subprocess.run([ff.FFMPEG, "-y", "-v", "error", "-f", "lavfi", "-i", f"sine=f=1000:d={total:.2f}:sample_rate=48000",
+                    "-af", "volume=0.3", str(tone)], check=True)
+    m = call("POST", "/api/media/import", {"path": str(tone)})
+    CTX["ton_media"] = m["id"]
+    a2["clips"] = [{"id": "tonclip", "mediaId": m["id"], "start": 0, "dur": round(total, 3), "in": 0, "volume": 1}]
+    call("PUT", f"/api/projects/{pid}", proj)
+    _, j, path = _export_wait(pid)
+    try:
+        s = speech[0]
+        talk = _band_rms(path, s["start"] + 0.3, max(0.3, min(1.0, s["dur"] - 0.6)))
+        gaps = [(speech[i]["start"] + speech[i]["dur"], speech[i + 1]["start"]) for i in range(len(speech) - 1)]
+        if speech[0]["start"] > 1.5:
+            gaps.insert(0, (0.0, speech[0]["start"]))
+        g0, g1 = max(gaps, key=lambda g: g[1] - g[0])
+        assert g1 - g0 > 1.2, "keine Sprechpause zum Messen"
+        quiet = _band_rms(path, g0 + 0.6, min(1.0, g1 - g0 - 0.9))
+        assert quiet - talk > 6, f"Musik nicht abgesenkt: Pause {quiet} dB, beim Sprechen {talk} dB"
+    finally:
+        path.unlink(missing_ok=True)
+        tone.unlink(missing_ok=True)
+
+
 @test
 def export_texte_farsi():
     from server import export as ex
@@ -233,6 +296,8 @@ def aufraeumen():
     st = call("GET", f"/api/projects/{pid}/studio")
     for mid in st.get("schnitt", {}).get("medien", {}).values():
         call("DELETE", f"/api/media/{mid}", expect=200)
+    if CTX.get("ton_media"):
+        call("DELETE", f"/api/media/{CTX['ton_media']}", expect=200)
     call("DELETE", f"/api/projects/{pid}")
     assert not (ROOT / "projects" / f"{pid}.studio.json").exists()
     call("GET", f"/api/projects/{pid}/studio", expect=404)

@@ -13,6 +13,7 @@ import hashlib
 import shutil
 import tempfile
 import textwrap
+from concurrent.futures import ThreadPoolExecutor
 import uuid
 from pathlib import Path
 
@@ -37,19 +38,37 @@ def _ff_path(p: Path) -> str:
     return str(p).replace("\\", "/").replace(":", "\\:")
 
 
+def _wrap_desc(text: str, w: int, h: int, s: float) -> tuple[list[str], int, int]:
+    """Beschreibung umbrechen: passt sie nicht, Schrift etwas kleiner; notfalls sauber mit „…“ kürzen."""
+    text = " ".join(text.split())
+    for fs, ls in ((44, 14), (38, 12), (34, 10)):
+        chars = max(20, min(64, int(0.84 * w / (0.5 * fs * s))))
+        max_lines = max(3, int(0.40 * h / ((fs + ls) * s)))
+        lines = textwrap.wrap(text, width=chars)
+        if len(lines) <= max_lines:
+            return lines, fs, ls
+    lines = lines[:max_lines]
+    words = lines[-1].split()
+    while words and len(" ".join(words)) + 2 > chars:
+        words.pop()
+    lines[-1] = " ".join(words).rstrip(" ,.;:–-") + " …"
+    return lines, fs, ls
+
+
 def _placeholder(out: Path, w: int, h: int, scene_no: int, shot_no: int, shot: dict, color: str) -> bool:
     """Gestaltete Tafel: großer Titel, Einstellungsart, Beschreibung."""
     if not ff.FFMPEG or not FONT:
         return False
     title = f"SZENE {scene_no}  ·  EINSTELLUNG {shot_no}"
     kind = "  ·  ".join(x for x in (shot.get("einstellung"), shot.get("winkel"), shot.get("bewegung")) if x)
-    desc = "\n".join(textwrap.wrap(shot.get("beschreibung") or "", width=52)[:6])
     s = min(w, h) / 1080
+    lines, fs, ls = _wrap_desc(shot.get("beschreibung") or "", w, h, s)
+    desc = "\n".join(lines)
     with tempfile.TemporaryDirectory() as td:
         files = {}
         for k, v in (("t", title), ("k", kind), ("d", desc), ("hint", "Platzhalter – das Bild malt später der Bildmaler")):
             fp = Path(td) / f"{k}.txt"
-            fp.write_text(v or " ", encoding="utf-8")
+            fp.write_text(v or " ", encoding="utf-8", newline="\n")   # kein CRLF: sonst doppelte Zeilen
             files[k] = _ff_path(fp)
         font = _ff_path(FONT)
         vf = ",".join([
@@ -57,7 +76,7 @@ def _placeholder(out: Path, w: int, h: int, scene_no: int, shot_no: int, shot: d
             f"drawbox=x=0:y=ih*0.988:w=iw:h=ih*0.012:color=0xff3df2@0.9:t=fill",
             f"drawtext=fontfile='{font}':textfile='{files['t']}':fontcolor=0x1ff4ff:fontsize={int(54*s)}:x=(w-tw)/2:y=h*0.16",
             f"drawtext=fontfile='{font}':textfile='{files['k']}':fontcolor=0xffd23d:fontsize={int(40*s)}:x=(w-tw)/2:y=h*0.27",
-            f"drawtext=fontfile='{font}':textfile='{files['d']}':fontcolor=white:fontsize={int(44*s)}:line_spacing={int(14*s)}:x=(w-tw)/2:y=h*0.40",
+            f"drawtext=fontfile='{font}':textfile='{files['d']}':fontcolor=white:fontsize={int(fs*s)}:line_spacing={int(ls*s)}:x=(w-tw)/2:y=h*0.40",
             f"drawtext=fontfile='{font}':textfile='{files['hint']}':fontcolor=0x9298c9:fontsize={int(26*s)}:x=(w-tw)/2:y=h*0.90",
         ])
         res = ff._run([ff.FFMPEG, "-y", "-v", "error", "-f", "lavfi", "-i", f"color=c={color}:s={w}x{h}:d=1",
@@ -107,14 +126,53 @@ def rough_cut(pid: str, req: RoughCutRequest):
     v_clips, a_clips, t_clips = [], [], []
     t = 0.0
     tmpdir = Path(tempfile.mkdtemp(prefix="sw_rough_"))
+    all_media = appmod._load_media()
+    known = {m["id"] for m in all_media}
+
+    def scene_shots(sc):
+        return [x for x in shots if x.get("szene_id") == sc["id"]] or [
+            {"id": f"auto_{sc['id']}", "einstellung": "Totale", "beschreibung": sc.get("handlung", ""), "dauer": 4}]
+
+    def shot_image(shot):
+        b = shot.get("bild") or ""
+        if not b.startswith("/media/"):
+            return None
+        return next((m for m in all_media if m["file"] == Path(b).name or "/media/" + m["file"] == b), None)
+
+    def card_key(si, ni, shot):
+        src = (f"v3|{w}x{h}|{si}|{ni}|{shot.get('einstellung')}|{shot.get('winkel')}|"
+               f"{shot.get('bewegung')}|{shot.get('beschreibung')}")
+        return "tafel:" + hashlib.sha1(src.encode()).hexdigest()[:12]
+
     try:
+        # Fehlende Tafeln vorab parallel zeichnen (statt nacheinander – spart viel Zeit)
+        todo = {}
+        for si, sc in enumerate(scenes, 1):
+            for ni, shot in enumerate(scene_shots(sc), 1):
+                key = card_key(si, ni, shot)
+                if not shot_image(shot) and not (key in cache and cache[key] in known):
+                    todo[key] = (tmpdir / f"tafel_s{si}_e{ni}.png", si, ni, shot)
+        if todo:
+            log(f"Zeichne {len(todo)} Platzhalter-Tafeln 🖌️")
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                ok = list(pool.map(lambda a: _placeholder(a[0], w, h, a[1], a[2], a[3], PALETTE[(a[1] - 1) % len(PALETTE)]),
+                                   todo.values()))
+            if not all(ok):
+                raise HTTPException(500, "Platzhalter-Bild konnte nicht erzeugt werden (Schriftart/FFmpeg).")
+
         for si, sc in enumerate(scenes, 1):
             # 1) Stimmen der Szene hintereinander
             lines = [z for z in sc.get("zeilen", []) if z.get("figur_id") and (z.get("text") or "").strip()]
             cursor = t + 0.4
+            sub = data.get("untertitel", {})
+            sub_lang = sub.get("im_film", "original")
+            texts = sub.get("texte", {})
             for z in lines:
                 rec = voices.get(z["id"])
                 dur = 0.0
+                short = len((z.get("text") or "").strip()) <= 8          # z. B. „Sabz!“, „Grün.“
+                if short:
+                    cursor += 0.35                                      # kurze Wörter brauchen Luft
                 if rec:
                     src = TTS_CACHE / pid / Path(rec["url"]).name
                     if src.exists():
@@ -125,34 +183,25 @@ def rough_cut(pid: str, req: RoughCutRequest):
                                             "in": 0, "dur": dur, "volume": 1})
                 if not dur:                               # ohne Aufnahme: Lesezeit schätzen
                     dur = max(1.6, len(z["text"]) / 14)
+                shown = (texts.get(z["id"], {}).get(sub_lang) or "").strip() if sub_lang != "original" else ""
                 t_clips.append({"id": uuid.uuid4().hex[:8], "mediaId": None, "start": round(cursor, 3), "in": 0,
-                                "dur": round(dur, 3), "text": z["text"],
+                                "dur": round(max(dur, 1.2), 3), "text": shown or z["text"], "zeile_id": z["id"],
                                 "style": {"size": round(h * 0.045), "color": "#ffffff", "x": 50, "y": 88, "box": True}})
-                cursor += dur + 0.35
+                cursor += dur + (0.6 if short else 0.35)
             voice_len = cursor - t + 0.4 if lines else 0
 
             # 2) Einstellungen der Szene, Dauer passend zu den Stimmen
-            my_shots = [s for s in shots if s.get("szene_id") == sc["id"]] or [
-                {"id": f"auto_{sc['id']}", "einstellung": "Totale", "beschreibung": sc.get("handlung", ""), "dauer": 4}]
+            my_shots = scene_shots(sc)
             planned = sum(float(s.get("dauer") or 3) for s in my_shots)
             scene_len = max(planned, voice_len, 2.0)
             factor = scene_len / planned if planned else 1
             st = t
             for ni, shot in enumerate(my_shots, 1):
                 dur = float(shot.get("dauer") or 3) * factor
-                media = None
-                if shot.get("bild", "").startswith("/media/"):
-                    fname = Path(shot["bild"]).name
-                    media = next((m for m in appmod._load_media() if m["file"] == Path(fname).name or
-                                  "/media/" + m["file"] == shot["bild"]), None)
+                media = shot_image(shot)
                 if not media:
-                    key_src = f"{w}x{h}|{si}|{ni}|{shot.get('einstellung')}|{shot.get('winkel')}|{shot.get('bewegung')}|{shot.get('beschreibung')}"
-                    key = "tafel:" + hashlib.sha1(key_src.encode()).hexdigest()[:12]
-                    img = tmpdir / f"tafel_s{si}_e{ni}.png"
-                    known = {m["id"] for m in appmod._load_media()}
-                    if not (key in cache and cache[key] in known):
-                        if not _placeholder(img, w, h, si, ni, shot, PALETTE[(si - 1) % len(PALETTE)]):
-                            raise HTTPException(500, "Platzhalter-Bild konnte nicht erzeugt werden (Schriftart/FFmpeg).")
+                    key = card_key(si, ni, shot)
+                    img = todo[key][0] if key in todo else tmpdir / "fehlt.png"
                     media = _as_media(appmod, img, f"Tafel_S{si}_E{ni}.png", cache, key)
                 v_clips.append({"id": uuid.uuid4().hex[:8], "mediaId": media["id"], "start": round(st, 3),
                                 "in": 0, "dur": round(dur, 3), "volume": 1})

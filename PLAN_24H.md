@@ -20,7 +20,7 @@ Regeln:
 - [ ] 6. Untertitel-Station: SRT/ASS je Sprache, Übersetzer-Agent (de/en/fa), Farsi rechts-nach-links
 - [x] 7. Automatische Tests (API + Oberfläche), nach jeder Änderung laufen lassen
 - [ ] 8. Prozess verkürzen: „Ein-Klick-Film“ (Idee → Rohschnitt in einem Durchlauf), Fortschrittsanzeige
-- [ ] 9. Musik & Geräusche: eigene Musik importieren, automatische Lautstärke-Absenkung unter Dialog (Ducking)
+- [x] 9. Musik & Geräusche: eigene Musik importieren, automatische Lautstärke-Absenkung unter Dialog (Ducking)
 - [ ] 10. Auftrags-Wächter: Aufträge aus der Oberfläche werden automatisch vom Team erledigt
 - [ ] 11. Code-Review aller Module, Fehlerbehandlung, Aufräumen
 - [ ] 12. Kinder-Test der Oberfläche: jede Station mit Screenshot prüfen, Texte vereinfachen
@@ -33,3 +33,13 @@ Regeln:
 - 20:55 MP4-Export gebaut (Original-Qualität, Ton-Mix, ASS-Untertitel, Farsi RTL korrigiert), Ken-Burns in Vorschau+Export.
 - 21:00 Rohschnitt-Knopf, Export-Dialog im Editor, Station „Veröffentlichen“.
 - 21:05 Testprogramm tests/run_tests.py: 13/13 bestanden. Läuft: Kamera (Storyboard), Sprecher-Regie.
+- 21:15 Kamera: 31 Einstellungen (91 s). Sprecher-Regie: 3 Stimmen besetzt, 13 Zeilen aufgenommen. Rohschnitt gebaut.
+- 21:20 Musik-Ducking (Musik auf A2 wird unter Dialog leiser) gebaut.
+- 21:35 **Export neu gebaut (2 Stufen):** jede Einstellung einzeln + parallel als Zwischenclip, mit Zwischenspeicher
+  (unveränderte Einstellungen werden beim nächsten Export nicht neu gerendert), danach Spuren verketten + Texte + Ton.
+  Vorher blieb HD bei 0,4 s hängen (Riesen-Filtergraph, >1500 Threads) – jetzt HD 91-s-Film in ca. 1,5–2,5 min, Vorschau ~22 s.
+  Ken-Burns jetzt per Perspektiv-Filter direkt in Zielgröße (statt 4K-Zoompan).
+- 21:35 Platzhalter-Tafeln: doppelte Zeilenabstände (CRLF unter Windows) behoben, lange Beschreibungen passen jetzt
+  (kleinere Schrift statt abschneiden, notfalls „…“), alle Formate 16:9/9:16/1:1 geprüft. Tafeln werden parallel gezeichnet:
+  Rohschnitt 70 s → 12,6 s.
+- 21:35 Tests: 15/15 (neu: Zwischenspeicher, Musik-Ducking mit Messung > 6 dB). Film in HD exportiert.

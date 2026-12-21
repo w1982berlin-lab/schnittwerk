@@ -9,8 +9,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
+import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import tempfile
 import threading
 import time
@@ -32,8 +35,8 @@ router = APIRouter()
 _jobs: dict[str, dict] = {}
 
 QUALITY = {
-    "vorschau": {"scale": 0.5, "crf": 28, "preset": "veryfast", "abr": "128k"},
-    "hd": {"scale": 1.0, "crf": 19, "preset": "medium", "abr": "192k"},
+    "vorschau": {"scale": 0.5, "crf": 28, "preset": "veryfast", "abr": "128k", "seg_crf": 16},
+    "hd": {"scale": 1.0, "crf": 19, "preset": "medium", "abr": "192k", "seg_crf": 12},
 }
 
 
@@ -83,7 +86,26 @@ def build_ass(text_clips: list[tuple[dict, float]], w: int, h: int, scale: float
     return "\n".join(lines) + "\n"
 
 
-def build_command(project: dict, media: dict, quality: str, out: Path, workdir: Path) -> tuple[list[str], float]:
+SEG_VERSION = "seg3"
+SEG_DIR = ROOT / "cache" / "segments"
+
+
+def _seg_key(*parts) -> str:
+    return hashlib.sha1("|".join(str(p) for p in (SEG_VERSION, *parts)).encode("utf-8")).hexdigest()[:20]
+
+
+def _seg_codec(alpha: bool, q: dict) -> list[str]:
+    """Zwischenformat: unterste Spur H.264 (fast verlustfrei), obere Spuren FFV1 mit Transparenz."""
+    if alpha:
+        return ["-c:v", "ffv1", "-level", "3", "-slices", "4", "-pix_fmt", "yuva420p"]
+    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(q["seg_crf"]), "-pix_fmt", "yuv420p", "-g", "30"]
+
+
+def build_plan(project: dict, media: dict, quality: str, out: Path, workdir: Path) -> dict:
+    """Export in zwei Stufen:
+    1. Jede Einstellung einzeln als kurzer Zwischenclip (parallel, mit Zwischenspeicher → schnelle Neu-Exporte)
+    2. Pro Spur Clips nahtlos verketten, übereinanderlegen, Texte + Ton dazu, fertig codieren.
+    So bleibt der Filtergraph klein – ein Riesengraph mit vielen Eingängen bleibt in HD hängen."""
     q = QUALITY.get(quality, QUALITY["hd"])
     W = int(round(project["width"] * q["scale"] / 2) * 2)
     H = int(round(project["height"] * q["scale"] / 2) * 2)
@@ -92,90 +114,221 @@ def build_command(project: dict, media: dict, quality: str, out: Path, workdir: 
     duration = max((c["start"] + c["dur"] for t in tracks for c in t["clips"]), default=0.0)
     if duration <= 0:
         raise HTTPException(400, "Die Zeitleiste ist leer – es gibt nichts zu exportieren.")
+    total_frames = max(1, round(duration * fps))
+    fr = lambda sec: round(float(sec) * fps)          # Zeit → Bildnummer (festes Raster, keine Drift)
+    SEG_DIR.mkdir(parents=True, exist_ok=True)
+    base_cmd = [ff.FFMPEG, "-y", "-v", "error", "-nostdin"]
 
-    inputs: list[str] = []
-    vf: list[str] = [f"color=c=black:s={W}x{H}:r={fps}:d={duration:.3f},format=yuv420p[base0]"]
+    segments: dict[str, dict] = {}                     # key → {cmd, out, frames}
+    track_lists: list[Path] = []
+    audio_inputs: list[str] = []
     af: list[str] = []
     audio_labels: list[str] = []
-    base = "base0"
-    n_in = 0
-    vi = 0
+    music_labels: list[str] = []
+    n_ain = 0
 
-    # Video-Spuren: unterste zuerst (Liste ist oben→unten sortiert)
-    for track in reversed([t for t in tracks if t["kind"] == "video"]):
-        if track.get("hidden"):
-            continue
-        for ci, c in enumerate(track["clips"]):
+    def add_segment(key: str, cmd_in: list[str], vf: str, frames: int, alpha: bool) -> Path:
+        path = SEG_DIR / f"{key}.mkv"
+        if key not in segments and not path.exists():
+            segments[key] = {"out": path, "frames": frames,
+                             "cmd": [*base_cmd, *cmd_in, "-vf", vf, "-frames:v", str(frames), "-an",
+                                     *_seg_codec(alpha, q), "-r", str(fps)]}
+        return path
+
+    video_tracks = [t for t in reversed([t for t in tracks if t["kind"] == "video"])   # unten → oben
+                    if not t.get("hidden") and any(media.get(c.get("mediaId")) for c in t["clips"])]
+    for ti, track in enumerate(video_tracks):
+        alpha = ti > 0                                 # unterste Spur deckend, darüber mit Transparenz
+        pix = "yuva420p" if alpha else "yuv420p"
+        files: list[Path] = []
+        cursor = 0                                     # in Bildern
+        order = sorted(range(len(track["clips"])), key=lambda i: track["clips"][i]["start"])
+        for ci in order:
+            c = track["clips"][ci]
             m = media.get(c.get("mediaId"))
             if not m:
                 continue
-            src = str(ROOT / "media" / m["file"])
-            start, dur = float(c["start"]), float(c["dur"])
-            frames = max(1, round(dur * fps))
+            src = ROOT / "media" / m["file"]
+            try:
+                st = src.stat()
+                sig = f"{m['file']}:{st.st_size}:{int(st.st_mtime)}"
+            except OSError:
+                continue
+            f0, f1 = max(fr(c["start"]), cursor), fr(float(c["start"]) + float(c["dur"]))
+            if f1 <= f0:
+                continue
+            if f0 > cursor:                            # Lücke: transparent (unterste Spur: schwarz)
+                n = f0 - cursor
+                key = _seg_key("gap", n, W, H, fps, alpha, q["seg_crf"])
+                files.append(add_segment(key, ["-f", "lavfi", "-i", f"color=c=black@0.0:s={W}x{H}:r={fps}"],
+                                         f"format={pix}", n, alpha))
+            frames = f1 - f0
+            fit = (f"scale={W}:{H}:force_original_aspect_ratio=decrease,"
+                   f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1")
             if m["kind"] == "image":
-                inputs += ["-i", src]
-                zoom_in = ci % 2 == 0          # abwechselnd rein/raus (wie in der Vorschau)
-                z = f"1+0.10*on/{frames}" if zoom_in else f"1.10-0.10*on/{frames}"
-                chain = (f"[{n_in}:v]scale={W*2}:{H*2}:force_original_aspect_ratio=decrease,"
-                         f"pad={W*2}:{H*2}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,"
-                         f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps={fps},")
+                zoom_in = ci % 2 == 0                  # abwechselnd rein/raus (wie in der Vorschau)
+                z = f"(1+0.10*in/{frames})" if zoom_in else f"(1.10-0.10*in/{frames})"
+                mx, my = f"(W*(1-1/{z})/2)", f"(H*(1-1/{z})/2)"
+                vf = (f"{fit},format=yuv420p,"     # Ken-Burns per Perspektive direkt in Zielgröße
+                      f"perspective=x0='{mx}':y0='{my}':x1='W-{mx}':y1='{my}':x2='{mx}':y2='H-{my}':"
+                      f"x3='W-{mx}':y3='H-{my}':interpolation=linear:eval=frame:sense=source,format={pix}")
+                key = _seg_key("img", sig, frames, W, H, fps, zoom_in, alpha, q["seg_crf"])
+                files.append(add_segment(key, ["-loop", "1", "-framerate", str(fps), "-i", str(src)], vf, frames, alpha))
             else:
-                inputs += ["-ss", f"{float(c.get('in', 0)):.3f}", "-t", f"{dur:.3f}", "-i", src]
-                chain = (f"[{n_in}:v]scale={W}:{H}:force_original_aspect_ratio=decrease,"
-                         f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps={fps},")
-                # Ton aus dem Video
+                t_in = float(c.get("in", 0))
+                vf = f"{fit},fps={fps},tpad=stop_mode=clone:stop_duration={frames / fps + 1:.3f},format={pix}"
+                key = _seg_key("vid", sig, f"{t_in:.3f}", frames, W, H, fps, alpha, q["seg_crf"])
+                files.append(add_segment(key, ["-ss", f"{t_in:.3f}", "-i", str(src)], vf, frames, alpha))
                 if m.get("has_audio") and not track.get("muted"):
                     vol = float(c.get("volume", 1))
-                    af.append(f"[{n_in}:a]aresample=48000,volume={vol:.3f},adelay={int(start*1000)}:all=1[a{n_in}]")
-                    audio_labels.append(f"a{n_in}")
-            chain += f"format=yuva420p,trim=duration={dur:.3f},setpts=PTS-STARTPTS+{start:.3f}/TB[v{vi}]"
-            vf.append(chain)
-            vf.append(f"[{base}][v{vi}]overlay=eof_action=pass:enable='between(t,{start:.3f},{start+dur:.3f})'[base{vi+1}]")
-            base = f"base{vi+1}"
-            vi += 1
-            n_in += 1
+                    audio_inputs += ["-ss", f"{t_in:.3f}", "-t", f"{frames / fps:.3f}", "-vn", "-i", str(src)]
+                    af.append(f"[{n_ain}:a]aresample=48000,volume={vol:.3f},adelay={int(f0 / fps * 1000)}:all=1[a{n_ain}]")
+                    audio_labels.append(f"a{n_ain}")
+                    n_ain += 1
+            cursor = f1
+        if files:
+            lst = workdir / f"spur{ti}.txt"
+            lst.write_text("ffconcat version 1.0\n" + "".join(
+                f"file '{p.as_posix()}'\n" for p in files), encoding="utf-8", newline="\n")
+            track_lists.append(lst)
 
-    # Audio-Spuren
-    for track in [t for t in tracks if t["kind"] == "audio"]:
+    # Audio-Spuren: erste Audiospur = Dialog, weitere = Musik/Geräusche (werden unter Dialog abgesenkt)
+    for ti, track in enumerate([t for t in tracks if t["kind"] == "audio"]):
         if track.get("muted"):
             continue
+        is_music = ti > 0 and track.get("duck", True)
         for c in track["clips"]:
             m = media.get(c.get("mediaId"))
             if not m:
                 continue
             start, dur = float(c["start"]), float(c["dur"])
-            inputs += ["-ss", f"{float(c.get('in', 0)):.3f}", "-t", f"{dur:.3f}", "-i", str(ROOT / "media" / m["file"])]
+            audio_inputs += ["-ss", f"{float(c.get('in', 0)):.3f}", "-t", f"{dur:.3f}", "-vn",
+                             "-i", str(ROOT / "media" / m["file"])]
             vol = float(c.get("volume", 1))
-            af.append(f"[{n_in}:a]aresample=48000,volume={vol:.3f},adelay={int(start*1000)}:all=1[a{n_in}]")
-            audio_labels.append(f"a{n_in}")
-            n_in += 1
+            af.append(f"[{n_ain}:a]aresample=48000,volume={vol:.3f},adelay={int(start * 1000)}:all=1[a{n_ain}]")
+            (music_labels if is_music else audio_labels).append(f"a{n_ain}")
+            n_ain += 1
 
-    # Texte (ASS)
+    def mix(labels: list[str], name: str) -> None:
+        if len(labels) == 1:
+            af.append(f"[{labels[0]}]anull[{name}]")
+        else:
+            af.append("".join(f"[{l}]" for l in labels) +
+                      f"amix=inputs={len(labels)}:normalize=0:dropout_transition=0[{name}]")
+
+    tail = f"alimiter=limit=0.95,apad,atrim=duration={duration:.3f}[aout]"
+    if audio_labels and music_labels:
+        mix(audio_labels, "dlg")                       # Ducking: Musik leiser, sobald gesprochen wird
+        mix(music_labels, "mus")
+        af.append("[dlg]asplit=2[dlg1][dlgsc]")
+        af.append("[mus][dlgsc]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=450:makeup=1[musd]")
+        af.append(f"[dlg1][musd]amix=inputs=2:normalize=0:dropout_transition=0,{tail}")
+    elif audio_labels or music_labels:
+        mix(audio_labels or music_labels, "all")
+        af.append(f"[all]{tail}")
+    mix_wav = workdir / "ton.wav"
+    audio_cmd = None
+    if af:
+        (workdir / "ton.txt").write_text(";\n".join(af), encoding="utf-8")
+        audio_cmd = [*base_cmd, *audio_inputs, "-/filter_complex", "ton.txt", "-map", "[aout]",
+                     "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", str(mix_wav)]
+
+    # Stufe 2: Spuren übereinander, Texte, Ton
+    inputs: list[str] = []
+    vf = [f"color=c=black:s={W}x{H}:r={fps}:d={total_frames / fps:.4f},format=yuv420p[base0]"]
+    base = "base0"
+    for i, lst in enumerate(track_lists):
+        inputs += ["-f", "concat", "-safe", "0", "-i", lst.name]
+        vf.append(f"[{i}:v]setpts=PTS-STARTPTS[t{i}]")
+        vf.append(f"[{base}][t{i}]overlay=eof_action=pass:format=auto[ov{i}]")
+        base = f"ov{i}"
     text_clips = []
     text_tracks = [t for t in tracks if t["kind"] == "text" and not t.get("hidden")]
     for z, track in enumerate(reversed(text_tracks)):
         text_clips += [(c, z) for c in track["clips"] if (c.get("text") or "").strip()]
-    final_v = base
     if text_clips:
         (workdir / "texte.ass").write_text(build_ass(text_clips, W, H, q["scale"]), encoding="utf-8")
         vf.append(f"[{base}]ass=texte.ass[vout]")
-        final_v = "vout"
-
-    if audio_labels:
-        mix = "".join(f"[{l}]" for l in audio_labels)
-        af.append(f"{mix}amix=inputs={len(audio_labels)}:normalize=0:dropout_transition=0,"
-                  f"alimiter=limit=0.95,apad,atrim=duration={duration:.3f}[aout]")
     else:
-        af.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={duration:.3f}[aout]")
+        vf.append(f"[{base}]null[vout]")
+    if audio_cmd:
+        inputs += ["-i", mix_wav.name]
+        amap = f"{len(track_lists)}:a"
+    else:
+        vf.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={duration:.3f}[aout]")
+        amap = "[aout]"
+    (workdir / "filter.txt").write_text(";\n".join(vf), encoding="utf-8")
+    final_cmd = [*base_cmd, "-progress", "pipe:1", "-nostats", *inputs,
+                 "-/filter_complex", "filter.txt", "-map", "[vout]", "-map", amap,
+                 "-c:v", "libx264", "-preset", q["preset"], "-crf", str(q["crf"]), "-pix_fmt", "yuv420p",
+                 "-r", str(fps), "-c:a", "aac", "-b:a", q["abr"], "-t", f"{duration:.3f}",
+                 "-movflags", "+faststart", str(out)]
+    return {"segments": list(segments.values()), "audio_cmd": audio_cmd, "final_cmd": final_cmd,
+            "duration": duration, "frames": total_frames, "workdir": workdir, "out": out}
 
-    script = ";\n".join(vf + af)
-    (workdir / "filter.txt").write_text(script, encoding="utf-8")
-    cmd = [ff.FFMPEG, "-y", "-v", "error", "-progress", "pipe:1", "-nostats", *inputs,
-           "-/filter_complex", "filter.txt", "-map", f"[{final_v}]", "-map", "[aout]",
-           "-c:v", "libx264", "-preset", q["preset"], "-crf", str(q["crf"]), "-pix_fmt", "yuv420p",
-           "-r", str(fps), "-c:a", "aac", "-b:a", q["abr"], "-t", f"{duration:.3f}",
-           "-movflags", "+faststart", str(out)]
-    return cmd, duration
+
+def _clean_segment_cache(max_age_days: int = 14) -> None:
+    limit = time.time() - max_age_days * 86400
+    for p in SEG_DIR.glob("*"):
+        try:
+            if p.stat().st_mtime < limit:
+                p.unlink()
+        except OSError:
+            pass
+
+
+def _render_segment(seg: dict) -> str | None:
+    """Einen Zwischenclip rendern (atomar: erst .part, dann umbenennen). Fehlertext oder None."""
+    part = seg["out"].with_name(seg["out"].stem + f".{uuid.uuid4().hex[:6]}.part.mkv")
+    r = subprocess.run([*seg["cmd"], str(part)], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.returncode != 0 or not part.exists():
+        part.unlink(missing_ok=True)
+        return (r.stderr.strip().splitlines() or ["Zwischenclip fehlgeschlagen"])[-1][:400]
+    part.replace(seg["out"])
+    return None
+
+
+def run_plan(plan: dict, on_progress=None, workers: int = 4) -> None:
+    """Plan ausführen. Fortschritt 0..1 über on_progress. Wirft RuntimeError bei Fehlern."""
+    report = on_progress or (lambda f: None)
+    segs = plan["segments"]
+    todo = sum(s["frames"] for s in segs)
+    w1 = 0.6 * todo / (todo + plan["frames"]) if todo else 0.0    # Anteil Stufe 1 am Gesamtfortschritt
+    done = 0
+    if segs:
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+            futures = {pool.submit(_render_segment, s): s for s in segs}
+            for fut in as_completed(futures):
+                err = fut.result()
+                if err:
+                    for f in futures:
+                        f.cancel()
+                    raise RuntimeError(f"Einstellung konnte nicht gerendert werden: {err}")
+                done += futures[fut]["frames"]
+                report(w1 * done / todo)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if plan["audio_cmd"]:
+        r = subprocess.run(plan["audio_cmd"], cwd=plan["workdir"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", creationflags=flags)
+        if r.returncode != 0:
+            raise RuntimeError("Ton-Mischung fehlgeschlagen: " +
+                               (r.stderr.strip().splitlines() or ["?"])[-1][:400])
+    errlog = plan["workdir"] / "ffmpeg_err.txt"
+    with open(errlog, "w", encoding="utf-8", errors="replace") as ef:
+        proc = subprocess.Popen(plan["final_cmd"], cwd=plan["workdir"], stdout=subprocess.PIPE, stderr=ef,
+                                text=True, encoding="utf-8", errors="replace", creationflags=flags)
+        for line in proc.stdout:
+            if line.startswith("out_time_us="):
+                try:
+                    sec = int(line.split("=", 1)[1]) / 1e6
+                    report(w1 + (1 - w1) * min(0.99, sec / plan["duration"]))
+                except ValueError:
+                    pass
+        proc.wait()
+    if proc.returncode != 0 or not plan["out"].exists():
+        lines = errlog.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+        raise RuntimeError((lines or ["Unbekannter FFmpeg-Fehler"])[-1][:400])
 
 
 def _safe(name: str) -> str:
@@ -202,11 +355,16 @@ def start_export(pid: str, req: ExportRequest):
     stamp = time.strftime("%Y-%m-%d_%H-%M")
     out = EXPORT_DIR / f"{_safe(project['name'])}_{stamp}_{req.quality}.mp4"
     workdir = Path(tempfile.mkdtemp(prefix="sw_export_"))
-    cmd, duration = build_command(project, media, req.quality, out, workdir)
+    try:
+        plan = build_plan(project, media, req.quality, out, workdir)
+    except Exception:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
     job = {"id": uuid.uuid4().hex[:8], "running": True, "progress": 0.0, "file": None, "error": None,
-           "duration": round(duration, 2), "quality": req.quality, "started": time.time()}
+           "duration": round(plan["duration"], 2), "quality": req.quality, "started": time.time(),
+           "segments_new": len(plan["segments"])}
     _jobs[pid] = job
-    threading.Thread(target=_run, args=(pid, cmd, workdir, out, duration, job, req.by), daemon=True).start()
+    threading.Thread(target=_run, args=(pid, plan, job, req.by), daemon=True).start()
     return job
 
 
@@ -242,33 +400,20 @@ def _studio_log(pid: str, by: str, text: str, status: str | None = None) -> None
         pass  # Export soll nie am Verlauf scheitern
 
 
-def _run(pid, cmd, workdir, out, duration, job, by):
+def _run(pid, plan, job, by):
     _studio_log(pid, "Produzentin", f"Film wird gerendert ({job['quality']}) 🎞️", "arbeit")
+    out = plan["out"]
     try:
-        proc = subprocess.Popen(cmd, cwd=workdir, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                text=True, encoding="utf-8", errors="replace",
-                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        for line in proc.stdout:
-            if line.startswith("out_time_us=") or line.startswith("out_time_ms="):
-                try:
-                    us = int(line.split("=", 1)[1])
-                    job["progress"] = round(min(0.99, us / 1e6 / duration), 3)
-                except ValueError:
-                    pass
-        err = proc.stderr.read()
-        proc.wait()
-        if proc.returncode != 0 or not out.exists():
-            job["error"] = (err.strip().splitlines() or ["Unbekannter FFmpeg-Fehler"])[-1][:400]
-            _studio_log(pid, "Produzentin", f"Export fehlgeschlagen: {job['error']}")
-        else:
-            job["progress"] = 1.0
-            job["file"] = f"/exports/{out.name}"
-            job["seconds"] = round(time.time() - job["started"], 1)
-            _studio_log(pid, "Produzentin", f"Film fertig: {out.name} 🎉 (in {job['seconds']} s)", "pruefen")
+        _clean_segment_cache()
+        run_plan(plan, lambda f: job.__setitem__("progress", round(min(0.99, f), 3)))
+        job["progress"] = 1.0
+        job["file"] = f"/exports/{out.name}"
+        job["seconds"] = round(time.time() - job["started"], 1)
+        _studio_log(pid, "Produzentin", f"Film fertig: {out.name} 🎉 (in {job['seconds']} s)", "pruefen")
     except Exception as exc:
-        job["error"] = str(exc)
+        job["error"] = str(exc)[:400]
+        out.unlink(missing_ok=True)
+        _studio_log(pid, "Produzentin", f"Export fehlgeschlagen: {job['error']}")
     finally:
         job["running"] = False
-        for p in workdir.glob("*"):
-            p.unlink(missing_ok=True)
-        workdir.rmdir()
+        shutil.rmtree(plan["workdir"], ignore_errors=True)
