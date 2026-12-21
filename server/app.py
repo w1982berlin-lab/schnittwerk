@@ -26,6 +26,8 @@ from . import studio
 from . import voices
 from . import roughcut
 from . import export
+from . import subtitles
+from . import oneclick
 
 ROOT = Path(__file__).resolve().parent.parent
 MEDIA_DIR = ROOT / "media"
@@ -52,6 +54,8 @@ app.include_router(studio.router)
 app.include_router(voices.router)
 app.include_router(roughcut.router)
 app.include_router(export.router)
+app.include_router(subtitles.router)
+app.include_router(oneclick.router)
 
 
 # ---------------------------------------------------------------- Hilfen

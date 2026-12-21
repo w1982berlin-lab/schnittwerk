@@ -17,9 +17,9 @@ Regeln:
 - [x] 3. Rohschnitt-Knopf in Station „Schnitt“ (Oberfläche) + Test im Editor
 - [x] 4. **MP4-Export** (Server rendert Zeitleiste: Bilder/Videos, Ton-Mix, Texte/Untertitel inkl. Farsi), Knopf im Editor + Station „Veröffentlichen“
 - [x] 5. Bewegung für Standbilder (sanfter Zoom/Schwenk = „Ken-Burns“) in Vorschau + Export
-- [ ] 6. Untertitel-Station: SRT/ASS je Sprache, Übersetzer-Agent (de/en/fa), Farsi rechts-nach-links
+- [x] 6. Untertitel-Station: SRT/ASS je Sprache, Übersetzer-Agent (de/en/fa), Farsi rechts-nach-links
 - [x] 7. Automatische Tests (API + Oberfläche), nach jeder Änderung laufen lassen
-- [ ] 8. Prozess verkürzen: „Ein-Klick-Film“ (Idee → Rohschnitt in einem Durchlauf), Fortschrittsanzeige
+- [x] 8. Prozess verkürzen: „Ein-Klick-Film“ (Idee → Rohschnitt in einem Durchlauf), Fortschrittsanzeige
 - [x] 9. Musik & Geräusche: eigene Musik importieren, automatische Lautstärke-Absenkung unter Dialog (Ducking)
 - [ ] 10. Auftrags-Wächter: Aufträge aus der Oberfläche werden automatisch vom Team erledigt
 - [ ] 11. Code-Review aller Module, Fehlerbehandlung, Aufräumen
@@ -43,3 +43,11 @@ Regeln:
   (kleinere Schrift statt abschneiden, notfalls „…“), alle Formate 16:9/9:16/1:1 geprüft. Tafeln werden parallel gezeichnet:
   Rohschnitt 70 s → 12,6 s.
 - 21:35 Tests: 15/15 (neu: Zwischenspeicher, Musik-Ducking mit Messung > 6 dB). Film in HD exportiert.
+- 21:45 Übersetzer-Agent: 13 Zeilen in de/en/fa, Pointe „Sabz!“ bewusst erhalten, im Film: Deutsch.
+- 21:50 **Untertitel-Station** fertig: Sprache im Film wählen (Original/DE/EN/FA), Zeilen in 3 Sprachen bearbeiten,
+  „In den Film übernehmen“ (ohne neuen Rohschnitt), SRT-Download je Sprache (UTF-8 mit BOM, Farsi korrekt).
+- 21:50 **Ein-Klick-Film** fertig: Stimmen verteilen → aufnehmen → schneiden → Video, mit Fortschritts-Fenster.
+  Ganzer 91-s-Film in 42,5 s. Server-seitige Auto-Besetzung (Sprache, Geschlecht, beste Qualität).
+- 21:50 Fehler behoben: englische Zeilen wurden mit deutscher Ersatzstimme gesprochen.
+- 21:50 Prüfer-Runde: idee 8, drehbuch 9, figuren 8, look 8, storyboard 9 bestanden; orte 7, stimmen 7 nachbessern.
+  Planungsauftrag abgeschlossen. Tests: 18/18.

@@ -52,6 +52,16 @@ Erlaubte Werte in Klammern **exakt** so verwenden (die Oberfläche zeigt sie als
 **storyboard** (Liste, in Filmreihenfolge)
 `{id, szene_id, einstellung (Totale|Halbtotale|Nah|Groß|Detail), winkel (Augenhöhe|Von oben|Von unten|Über die Schulter), bewegung (Steht still|Schwenk|Fahrt|Zoom|Handkamera), beschreibung, dialog, dauer (Sekunden, Zahl), bild_prompt, bild}`
 
+**untertitel** (Objekt) – Aufgabe des Übersetzers
+`im_film (original|de|en|fa), texte: { <zeilen-id>: {de, en, fa} }`
+- Für **jede** Dialogzeile aus `drehbuch.szenen[].zeilen` (mit `figur_id`) einen Eintrag, Schlüssel = Zeilen-`id`.
+- Alle drei Sprachen ausfüllen, auch die Originalsprache (dann Originaltext übernehmen).
+- Untertitel kurz und lesbar: höchstens ca. 42 Zeichen pro Zeile, bei Bedarf eine Zeile mit `\n` umbrechen (max. 2 Zeilen).
+- Farsi in persischer Schrift, natürlich gesprochen (nicht Wort für Wort); Englisch natürlich, kindgerecht.
+- `im_film` = welche Sprache im Film eingeblendet wird; `original` = jede Zeile in ihrer gesprochenen Sprache.
+
+**qualitaet** – kein eigener Bereich: der Prüfer gibt je Abteilung eine `pruefung` ab (1–10, Notizen, bestanden ab 8).
+
 - `id`s: kurze Kleinbuchstaben-Kennungen, z. B. `fig_mira`, `ort_dach`, `sz1`, `sz1_z3`, `sh_01`.
 - `bild` immer `""` lassen (Bilder kommen später vom Bildmaler).
 - `bild_prompt`: **auf Englisch**, sehr konkret (Figur, Kleidung, Ort, Licht, Bildausschnitt),

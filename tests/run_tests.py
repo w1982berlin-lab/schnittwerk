@@ -193,6 +193,41 @@ def rohschnitt():
     assert len(call("GET", "/api/media")) == n_before
 
 
+def _raw(path):
+    with urllib.request.urlopen(BASE + path, timeout=30) as r:
+        return r.read(), r.headers
+
+
+@test
+def untertitel_sprachen_und_srt():
+    pid = CTX["pid"]
+    call("PUT", f"/api/projects/{pid}/studio/untertitel", {"data": {"im_film": "original", "texte": {
+        "z1": {"de": "Hallo, wie geht es dir?", "en": "Hello, how are you?", "fa": "سلام، حالت چطوره؟"},
+        "z2": {"de": "Hallo! Mir geht's gut.", "en": "Hi! I'm fine.", "fa": "سلام! خوبم."},
+        "z4": {"de": "Grün.", "en": "Green.", "fa": "سبز."}}}, "by": "Übersetzer"})
+    # Englisch in den Film übernehmen – ohne neuen Rohschnitt
+    r = call("POST", f"/api/projects/{pid}/untertitel/anwenden", {"lang": "en", "by": "Test"})
+    assert r["lang"] == "en" and r["changed"] == 3, r
+    t1 = next(t for t in call("GET", f"/api/projects/{pid}")["tracks"] if t["id"] == "T1")["clips"]
+    assert [c["text"] for c in sorted(t1, key=lambda c: c["start"])] == ["Hello, how are you?", "Hi! I'm fine.", "Green."]
+    assert call("GET", f"/api/projects/{pid}/studio")["untertitel"]["im_film"] == "en"
+    # SRT Farsi: BOM, CRLF, richtige Zeiten
+    body, headers = _raw(f"/api/projects/{pid}/untertitel/fa.srt")
+    assert body.startswith(b"\xef\xbb\xbf") and b"\r\n" in body
+    srt = body.decode("utf-8-sig")
+    assert srt.count(" --> ") == 3 and "سلام، حالت چطوره؟" in srt and "سبز." in srt
+    first = sorted(t1, key=lambda c: c["start"])[0]
+    from server.subtitles import _srt_time
+    assert f"{_srt_time(first['start'])} --> {_srt_time(first['start'] + first['dur'])}" in srt
+    assert "attachment" in headers.get("Content-Disposition", "")
+    # Original = gesprochene Sprache; ungültige Sprache abgelehnt
+    assert "سلام! خوبم." in _raw(f"/api/projects/{pid}/untertitel/original.srt")[0].decode("utf-8-sig")
+    call("GET", f"/api/projects/{pid}/untertitel/xx.srt", expect=400)
+    assert _srt_time(3661.5) == "01:01:01,500"
+    # zurück auf Original
+    assert call("POST", f"/api/projects/{pid}/untertitel/anwenden", {"lang": "original"})["changed"] == 3
+
+
 @test
 def export_mp4():
     pid = CTX["pid"]
@@ -273,6 +308,50 @@ def export_musik_ducking():
     finally:
         path.unlink(missing_ok=True)
         tone.unlink(missing_ok=True)
+
+
+@test
+def stimmen_automatisch_und_sprache():
+    from server import oneclick, voices, tts
+    vl = tts.list_voices()
+    figs = [{"id": "a", "stimme_sprache": "de", "aussehen": "Ein Mädchen, sie trägt Zöpfe."},
+            {"id": "b", "stimme_sprache": "fa", "aussehen": "Ein alter Mann mit Bart, er lächelt."},
+            {"id": "c", "stimme_sprache": "en", "aussehen": "A boy, he wears a cap."},
+            {"id": "d", "stimme_sprache": "de"}]
+    cast = {"d": {"voice": "de_DE-karlsson-low", "speed": 1.1}}
+    assert oneclick.auto_cast(figs, cast, vl) == 3
+    lang = {v["id"]: v for v in vl}
+    assert lang[cast["a"]["voice"].split(":")[0]]["language"] == "de" and lang[cast["a"]["voice"].split(":")[0]]["gender"] == "f"
+    assert lang[cast["b"]["voice"].split(":")[0]]["language"] == "fa" and cast["b"].get("voice_de")
+    assert lang[cast["c"]["voice"].split(":")[0]]["language"] == "en"
+    assert cast["d"] == {"voice": "de_DE-karlsson-low", "speed": 1.1}          # Vorhandenes bleibt
+    # Englische Zeile einer englischen Figur bleibt bei der englischen Stimme; Farsi-Zeile → Farsi-Stimme
+    v, _ = voices._voice_for(cast, figs[2], "Look, it's green!")
+    assert v == cast["c"]["voice"], v
+    v, _ = voices._voice_for(cast, figs[0], "سبز!")
+    assert lang[v.split(":")[0]]["language"] == "fa", v
+
+
+@test
+def ein_klick_film():
+    pid = CTX["pid"]
+    call("POST", f"/api/projects/{pid}/studio/ein-klick", {"quality": "vorschau", "by": "Test"})
+    for _ in range(600):
+        j = call("GET", f"/api/projects/{pid}/studio/ein-klick")
+        if not j["running"]:
+            break
+        time.sleep(0.5)
+    assert not j["error"], j["error"]
+    assert [s["state"] for s in j["steps"]] == ["fertig"] * 4, j["steps"]
+    assert j["progress"] == 1.0 and j["file"]
+    path = ROOT / "exports" / Path(j["file"]).name
+    try:
+        from server import ffmpeg_tools as ff
+        info = ff.probe(path)
+        assert info["kind"] == "video" and info["has_audio"] and info["duration"] > 3, info
+    finally:
+        path.unlink(missing_ok=True)
+    call("POST", f"/api/projects/{pid}/studio/ein-klick", {"quality": "4k"}, expect=400)
 
 
 @test

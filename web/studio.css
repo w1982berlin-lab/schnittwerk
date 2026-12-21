@@ -195,3 +195,22 @@
 .feed-empty { color: var(--dim); font-size: 13px; text-align: center; padding: 14px 4px; }
 
 [dir=rtl] { text-align: right; }
+.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 10px; }
+.grid-3 textarea { min-height: 52px; font-size: 16px; }
+.chip.big { padding: 12px 20px; font-size: 17px; border-radius: 26px; }
+.scene-head { margin: 22px 4px 8px; color: var(--accent-2); font-size: 18px; letter-spacing: .5px; }
+dialog.oneclick { width: min(620px, 94vw); background: var(--panel, #12142e); color: var(--text); border: 2px solid var(--accent-2); border-radius: 22px; padding: 24px; box-shadow: 0 0 40px #ffd23d44; }
+dialog.oneclick::backdrop { background: #04051099; backdrop-filter: blur(3px); }
+dialog.oneclick h2 { margin: 0 0 14px; font-size: 26px; }
+.oc-steps { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.oc-step { display: grid; grid-template-columns: 44px 1fr auto 34px; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 16px; background: #1a1c3d; border: 2px solid #34387a; font-size: 18px; font-weight: 700; }
+.oc-step .oc-icon { font-size: 28px; }
+.oc-step .oc-state { font-size: 22px; text-align: center; }
+.oc-step.oc-run { border-color: var(--accent); box-shadow: 0 0 14px #1ff4ff55; animation: pulse 1.4s ease-in-out infinite; }
+.oc-step.oc-fertig { border-color: var(--lime); }
+.oc-step.oc-fehler { border-color: #ff4d6d; }
+.oc-step .oc-note { font-size: 13px; font-weight: 600; }
+dialog.oneclick .progress { height: 14px; border-radius: 8px; background: #1a1c3d; overflow: hidden; }
+dialog.oneclick .progress-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--lime)); transition: width .4s; }
+.oc-video { width: 100%; max-height: 320px; margin-top: 12px; border-radius: 12px; background: #000; }
+.oc-buttons { display: flex; gap: 12px; justify-content: flex-end; margin-top: 14px; }

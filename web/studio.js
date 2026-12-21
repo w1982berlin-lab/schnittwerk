@@ -56,7 +56,7 @@
     stimmen: { what: 'Jede Figur bekommt ihre eigene Stimme – auf Deutsch, Englisch oder Farsi.', tip: 'Klick auf ▶ und hör dir die Stimme an. Passt sie zur Figur?' },
     musik: { soon: 'Schritt 5', what: 'Passende Musik und Geräusche (Schritte, Wind, Türen …) für jede Szene.' },
     schnitt: { what: 'Hier wird alles zu einem Film zusammengeschnitten.' },
-    untertitel: { soon: 'Schritt 4', what: 'Untertitel in allen Sprachen – Farsi natürlich von rechts nach links.' },
+    untertitel: { what: 'Untertitel in allen Sprachen – Farsi natürlich von rechts nach links.' },
     qualitaet: { what: 'Der Prüfer schaut sich jede Abteilung an und gibt Punkte.', tip: 'Unter 8 Punkten wird nachgebessert.' },
     veroeffentlichen: { what: 'Hier wird dein fertiger Film als Video-Datei gemacht.', tip: '⚡ Schnell zum Anschauen, 💎 HD zum Teilen mit Familie und Freunden.' },
   };
@@ -312,7 +312,12 @@
         class: 'big-btn pink',
         title: 'Das KI-Team plant den ganzen Film: Idee, Drehbuch, Figuren, Orte, Look und Storyboard',
         onclick: () => giveTask('idee', 'Ganzen Film planen: Idee, Drehbuch, Figuren, Orte, Look und Storyboard'),
-      }, '🤖 KI-Team: Plant mir einen Film!')));
+      }, '🤖 KI-Team: Plant mir einen Film!'),
+      (ST.data.drehbuch?.szenen || []).length > 0 && h('button', {
+        class: 'big-btn gold',
+        title: 'Stimmen verteilen, Dialoge aufnehmen, schneiden und das Video rendern – alles auf einmal',
+        onclick: () => oneClick('vorschau'),
+      }, '🚀 Ein-Klick-Film!')));
 
     for (const ch of [1, 2, 3, 4]) {
       const stations = h('div', { class: 'stations' });
@@ -399,6 +404,7 @@
       storyboard: renderStoryboard,
       qualitaet: renderReviews,
       stimmen: renderVoices,
+      untertitel: renderSubtitles,
       veroeffentlichen: renderPublish,
     }[id];
     if (content) wrap.append(content());
@@ -812,6 +818,148 @@
               z.gefuehl ? h('span', { class: 'dim', text: `  (${z.gefuehl})` }) : null))))));
     }
     return wrap;
+  }
+
+  // ---------- Ein-Klick-Film
+  let oneClickTimer = null;
+  function oneClickDialog() {
+    let dlg = document.getElementById('dlgOneClick');
+    if (dlg) return dlg;
+    dlg = h('dialog', { id: 'dlgOneClick', class: 'oneclick' },
+      h('h2', { text: '🚀 Ein-Klick-Film' }),
+      h('div', { class: 'oc-steps' }),
+      h('div', { class: 'progress' }, h('div', { class: 'progress-fill' })),
+      h('p', { class: 'oc-text dim' }),
+      h('video', { class: 'oc-video', controls: true, hidden: true }),
+      h('div', { class: 'oc-buttons' },
+        h('button', { class: 'big-btn gold small oc-hd', hidden: true, onclick: () => oneClick('hd') }, '💎 Jetzt in HD'),
+        h('button', { class: 'big-btn ghost small', onclick: () => dlg.close() }, '✖ Schließen')));
+    document.body.append(dlg);
+    return dlg;
+  }
+
+  function drawOneClick(dlg, j) {
+    const icon = { wartet: '⚪', 'läuft': '⏳', fertig: '✅', fehler: '❌' };
+    const steps = dlg.querySelector('.oc-steps');
+    steps.replaceChildren(...j.steps.map((s) => h('div', { class: `oc-step oc-${s.state === 'läuft' ? 'run' : s.state}` },
+      h('span', { class: 'oc-icon', text: s.icon }),
+      h('span', { class: 'oc-name', text: s.name }),
+      h('span', { class: 'oc-note dim', text: s.note || '' }),
+      h('span', { class: 'oc-state', text: icon[s.state] || '' }))));
+    dlg.querySelector('.progress-fill').style.width = Math.round((j.progress || 0) * 100) + '%';
+    const text = dlg.querySelector('.oc-text');
+    const video = dlg.querySelector('.oc-video');
+    if (j.error) text.textContent = '❌ ' + j.error;
+    else if (j.running) text.textContent = `Das Team arbeitet … ${Math.round((j.progress || 0) * 100)} %`;
+    else if (j.file) {
+      text.textContent = `🎉 Fertig in ${j.seconds} Sekunden!`;
+      if (video.getAttribute('src') !== j.file) { video.src = j.file; video.hidden = false; }
+      dlg.querySelector('.oc-hd').hidden = j.quality === 'hd';
+    }
+  }
+
+  async function oneClick(quality) {
+    const dlg = oneClickDialog();
+    dlg.querySelector('.oc-video').hidden = true;
+    dlg.querySelector('.oc-video').removeAttribute('src');
+    dlg.querySelector('.oc-hd').hidden = true;
+    if (!dlg.open) dlg.showModal();
+    try {
+      for (const sec of Object.keys(ST.saveTimers)) await flushSave(sec);
+      if (typeof S !== 'undefined' && S.saveTimer) await saveNow();
+      drawOneClick(dlg, await api('POST', `/api/projects/${ST.pid}/studio/ein-klick`, { quality, by: 'Mensch' }));
+    } catch (e) { dlg.querySelector('.oc-text').textContent = '❌ ' + e.message; return; }
+    clearInterval(oneClickTimer);
+    oneClickTimer = setInterval(async () => {
+      const j = await api('GET', `/api/projects/${ST.pid}/studio/ein-klick`).catch(() => null);
+      if (!j) return;
+      drawOneClick(dlg, j);
+      if (!j.running) {
+        clearInterval(oneClickTimer);
+        if (typeof S !== 'undefined' && S.project?.id === ST.pid) { await openProject(ST.pid); await loadMedia(); }
+      }
+    }, 700);
+  }
+
+  // ---------- Untertitel
+  const SUB_LANGS = [['original', '🗣️ Original'], ['de', 'Deutsch'], ['en', 'English'], ['fa', 'فارسی']];
+
+  function renderSubtitles() {
+    const wrap = h('div');
+    const ud = (ST.data.untertitel ||= {});
+    const texts = (ud.texte ||= {});
+    const figName = Object.fromEntries((ST.data.figuren || []).map((f) => [f.id, f.name || f.id]));
+    const allLines = (ST.data.drehbuch.szenen || []).flatMap((s, i) => (s.zeilen || []).map((z) => ({ ...z, sceneNo: i + 1 })))
+      .filter((z) => z.figur_id && (z.text || '').trim());
+    if (!allLines.length) {
+      wrap.append(h('div', { class: 'empty-big' }, h('span', { class: 'e-icon', text: '📜' }), 'Zuerst braucht es ein Drehbuch mit Dialogen.'));
+      return wrap;
+    }
+    const full = allLines.filter((z) => ['de', 'en', 'fa'].every((l) => (texts[z.id]?.[l] || '').trim())).length;
+
+    // Sprache im Film
+    const chips = h('div', { class: 'chips' });
+    for (const [val, label] of SUB_LANGS) {
+      chips.append(h('span', {
+        class: 'chip big' + ((ud.im_film || 'original') === val ? ' on' : ''), text: label,
+        onclick: () => { ud.im_film = val; save('untertitel'); renderMain(); },
+      }));
+    }
+    wrap.append(h('div', { class: 'card' },
+      h('div', { class: 'card-head' }, h('span', { class: 'num', text: '🎬' }),
+        h('div', { style: 'flex:1;font-size:19px;font-weight:800', text: 'Welche Sprache steht im Film?' }),
+        h('span', { class: 'dim', text: `${full} von ${allLines.length} Zeilen in allen 3 Sprachen` })),
+      chips,
+      h('div', { style: 'display:flex;gap:12px;flex-wrap:wrap;margin-top:14px' },
+        h('button', {
+          class: 'big-btn gold small',
+          onclick: async (e) => {
+            const b = e.currentTarget;
+            b.disabled = true;
+            try {
+              await flushSave('untertitel');
+              const r = await api('POST', `/api/projects/${ST.pid}/untertitel/anwenden`, { by: 'Mensch' });
+              notify(`🌍 Untertitel im Film umgestellt (${r.changed} Zeilen)!`);
+              if (typeof S !== 'undefined' && S.project?.id === ST.pid) await openProject(ST.pid);
+            } catch (err) { notify(err.message, true); }
+            b.disabled = false;
+          },
+        }, '🎬 In den Film übernehmen'),
+        ...['de', 'en', 'fa'].map((l) => h('a', {
+          class: 'big-btn ghost small', style: 'text-decoration:none', download: '',
+          href: `/api/projects/${ST.pid}/untertitel/${l}.srt`, title: 'Untertitel-Datei (SRT) herunterladen',
+        }, `⬇ SRT ${l.toUpperCase()}`)))));
+
+    // Zeilen
+    let scene = 0;
+    for (const z of allLines) {
+      if (z.sceneNo !== scene) {
+        scene = z.sceneNo;
+        wrap.append(h('h3', { class: 'scene-head', text: `Szene ${scene}` }));
+      }
+      const t = (texts[z.id] ||= {});
+      const input = (l) => {
+        const el = h('textarea', { dir: l === 'fa' ? 'rtl' : 'auto', rows: 2, placeholder: LANG_NAME[l] });
+        el.value = t[l] || '';
+        el.addEventListener('input', () => { t[l] = el.value; save('untertitel'); });
+        return h('label', { class: 'f' }, h('span', { text: SUB_LANGS.find((x) => x[0] === l)[1] }), el);
+      };
+      wrap.append(h('div', { class: 'card' },
+        h('div', { class: 'card-head' }, h('span', { class: 'num', text: '💬' }),
+          h('div', { style: 'flex:1' },
+            h('div', { style: 'font-weight:800', text: figName[z.figur_id] || z.figur_id }),
+            h('div', { dir: 'auto', style: 'font-size:17px', text: z.text }))),
+        h('div', { class: 'grid-3' }, input('de'), input('en'), input('fa'))));
+    }
+    return wrap;
+  }
+
+  async function flushSave(sec) {
+    if (!ST.saveTimers[sec]) return;
+    clearTimeout(ST.saveTimers[sec]);
+    delete ST.saveTimers[sec];
+    const r = await api('PUT', `/api/projects/${ST.pid}/studio/${sec}`, { data: ST.data[sec], by: 'Mensch' });
+    ST.version = r.version;
   }
 
   // ---------- Export / Veröffentlichen

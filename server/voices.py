@@ -62,8 +62,11 @@ def _voice_for(cast: dict, figur: dict | None, text: str) -> tuple[str, float]:
     speed = float(info.get("speed") or 1.0)
     voices = {v["id"]: v for v in tts.list_voices()}
     base_id = voice.split(":")[0]
-    if base_id in voices and voices[base_id]["language"] == lang:
+    # Schrift entscheidet: persische Schrift → Farsi-Stimme; lateinisch → eigene de/en-Stimme behalten
+    if base_id in voices and (voices[base_id]["language"] == "fa") == (lang == "fa"):
         return voice, speed
+    if lang == "de" and figur and figur.get("stimme_sprache") == "en":
+        lang = "en"
     # Sprache passt nicht (z. B. Farsi-Zeile, deutsche Stimme): passende Ersatzstimme gleichen Geschlechts
     gender = voices.get(base_id, {}).get("gender", "m")
     alt = info.get(f"voice_{lang}")
