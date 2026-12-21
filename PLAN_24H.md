@@ -13,7 +13,7 @@ Regeln:
 ## Backlog (Reihenfolge = Priorität)
 
 - [ ] 1. Film „Das Wort für Grün“ fertig planen: Dramaturg-Schleife → Autor überarbeitet → Kamera (Storyboard) → Prüfer
-- [ ] 2. Stimmen: Besetzung durch Sprecher-Regie, Gefühle → emotionale Stimme, alle Zeilen aufnehmen, Test
+- [x] 2. Stimmen: Besetzung durch Sprecher-Regie, Gefühle → emotionale Stimme, alle Zeilen aufnehmen, Test
 - [x] 3. Rohschnitt-Knopf in Station „Schnitt“ (Oberfläche) + Test im Editor
 - [x] 4. **MP4-Export** (Server rendert Zeitleiste: Bilder/Videos, Ton-Mix, Texte/Untertitel inkl. Farsi), Knopf im Editor + Station „Veröffentlichen“
 - [x] 5. Bewegung für Standbilder (sanfter Zoom/Schwenk = „Ken-Burns“) in Vorschau + Export
@@ -51,3 +51,8 @@ Regeln:
 - 21:50 Fehler behoben: englische Zeilen wurden mit deutscher Ersatzstimme gesprochen.
 - 21:50 Prüfer-Runde: idee 8, drehbuch 9, figuren 8, look 8, storyboard 9 bestanden; orte 7, stimmen 7 nachbessern.
   Planungsauftrag abgeschlossen. Tests: 18/18.
+- 22:05 Nachbesserungen nach Prüfer: Szenenbild (3D-Prompts, keine Schrift im Bild), Casting (Oliv-Grau statt Grün),
+  Art-Direktorin (Licht Sz. 3, Pilzlampe, Grün nur für den Keim), Kamera (Dauern, 91,5 s), Produzentin (Sprachen de/en/fa).
+- 22:10 **Stimmen-Werkzeuge:** Gefühl → Sprechstil (flüsternd/verschmitzt/wütend … bei Stimmen mit Stilen) und Tempo
+  (erstes genanntes Gefühl zählt), Aussprache-Feld je Zeile (Untertitel bleibt), Stimmhöhe je Figur (Tief/Normal/Hoch/Kind,
+  Rubberband), Kinder unter 13 bekommen automatisch Kind-Stimmhöhe, Probe hören mit Stimmhöhe. Tests 19/19.

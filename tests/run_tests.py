@@ -148,7 +148,12 @@ def stimmen_liste_und_probe():
     assert {"de", "en", "fa"} <= langs, langs
     r = call("POST", "/api/tts/preview", {"voice": "de_DE-thorsten-high", "text": "Das ist ein Test.", "speed": 1})
     audio = urllib.request.urlopen(BASE + r["url"]).read()
-    assert len(audio) > 5000
+    tmp = Path(tempfile.gettempdir()) / "sw_test_probe.mp3"
+    tmp.write_bytes(audio)
+    from server import ffmpeg_tools as ff
+    dur = ff.probe(tmp)["duration"]
+    tmp.unlink(missing_ok=True)
+    assert 0.6 < dur < 5, dur                                  # echte Sprache, nicht leer
     call("POST", "/api/tts/preview", {"voice": "de_DE-thorsten-high", "text": "سلام", "speed": 1}, expect=400)  # falsche Sprache
 
 
@@ -156,7 +161,7 @@ def stimmen_liste_und_probe():
 def stimmen_aufnehmen():
     pid = CTX["pid"]
     call("PUT", f"/api/projects/{pid}/studio/stimmen", {"data": {"besetzung": {
-        "fig_a": {"voice": "de_DE-kerstin-medium", "speed": 1.05},
+        "fig_a": {"voice": "de_DE-kerstin-medium", "speed": 1.05, "pitch": 3},
         "fig_b": {"voice": "fa_IR-amir-medium", "speed": 0.95, "voice_de": "de_DE-thorsten-high"}}}, "by": "Sprecher-Regie"})
     call("POST", f"/api/projects/{pid}/studio/stimmen/render", {"by": "Sprecher-Regie"})
     for _ in range(120):
@@ -169,6 +174,7 @@ def stimmen_aufnehmen():
     assert set(z) == {"z1", "z2", "z4"}, z.keys()            # Aktion z3 wird nicht gesprochen
     assert z["z2"]["voice"].startswith("fa_IR") and z["z4"]["voice"].startswith("de_DE")   # Sprache automatisch
     assert all(v["duration"] > 0.3 for v in z.values())
+    assert z["z1"]["pitch"] == 3 and z["z2"]["pitch"] == 0               # Tonhöhe je Figur
 
 
 @test
@@ -330,6 +336,35 @@ def stimmen_automatisch_und_sprache():
     assert v == cast["c"]["voice"], v
     v, _ = voices._voice_for(cast, figs[0], "سبز!")
     assert lang[v.split(":")[0]]["language"] == "fa", v
+    # Kinder bekommen automatisch eine höhere Stimme
+    kid = {"id": "k", "stimme_sprache": "de", "alter": "8 Jahre", "aussehen": "Ein Mädchen."}
+    c2 = {}
+    oneclick.auto_cast([kid], c2, vl)
+    assert c2["k"]["pitch"] == 4
+
+
+@test
+def stimmen_gefuehl_aussprache_tonhoehe():
+    from server import voices
+    figs = {"m": {"id": "m", "stimme_sprache": "de"}}
+    cast = {"m": {"voice": "de_DE-thorsten_emotional-medium", "speed": 1.0}}
+    p = voices.line_plan({"figur_id": "m", "text": "Komm her.", "gefuehl": "flüsternd"}, cast, figs)
+    assert p["voice"].endswith(":whisper") and p["speed"] == 0.94, p
+    p = voices.line_plan({"figur_id": "m", "text": "Na?", "gefuehl": "verschmitzt (Umschrift: flüster)"}, cast, figs)
+    assert p["voice"].endswith(":amused"), p                       # Klammer-Zusatz zählt nicht
+    cast["m"]["voice"] = "de_DE-thorsten_emotional-medium:angry"   # feste Wahl bleibt
+    assert voices.line_plan({"figur_id": "m", "text": "Ja.", "gefuehl": "flüsternd"}, cast, figs)["voice"].endswith(":angry")
+    # Aussprache: gesprochen wird der Sprechtext (persische Schrift → Farsi-Stimme), Untertitel bleibt
+    cast["m"] = {"voice": "de_DE-thorsten-high", "voice_fa": "fa_IR-amir-medium"}
+    p = voices.line_plan({"figur_id": "m", "text": "Grün.", "sprechtext": "گرون"}, cast, figs)
+    assert p["text"] == "گرون" and p["voice"] == "fa_IR-amir-medium", p
+    p2 = voices.line_plan({"figur_id": "m", "text": "Grün.", "tempo": 1.2}, cast, figs)
+    assert p2["speed"] == 1.2 and p2["hash"] != p["hash"]
+    # Tonhöhe: Länge bleibt gleich, Probe mit Tonhöhe funktioniert
+    r = call("POST", "/api/tts/preview", {"voice": "de_DE-kerstin-medium", "text": "Hallo!", "pitch": 4})
+    assert r["url"].endswith(".mp3")
+    cast["m"]["pitch"] = 4
+    assert voices.line_plan({"figur_id": "m", "text": "Hallo."}, cast, figs)["pitch"] == 4.0
 
 
 @test

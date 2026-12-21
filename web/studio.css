@@ -214,3 +214,6 @@ dialog.oneclick .progress { height: 14px; border-radius: 8px; background: #1a1c3
 dialog.oneclick .progress-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--lime)); transition: width .4s; }
 .oc-video { width: 100%; max-height: 320px; margin-top: 12px; border-radius: 12px; background: #000; }
 .oc-buttons { display: flex; gap: 12px; justify-content: flex-end; margin-top: 14px; }
+.say-input { display: block; width: 100%; margin-top: 6px; padding: 6px 10px; border-radius: 10px; border: 1px dashed #34387a; background: #0d0f24; color: var(--text); font-size: 14px; }
+.say-input:focus { outline: none; border-color: var(--accent); border-style: solid; }
+.say-input::placeholder { color: #6d72a8; }

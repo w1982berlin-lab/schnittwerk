@@ -39,6 +39,8 @@ Erlaubte Werte in Klammern **exakt** so verwenden (die Oberfläche zeigt sie als
 `logline, zusammenfassung, szenen: [ {id, titel, ort_id, tageszeit (Morgen|Tag|Abend|Nacht), handlung, zeilen: [ {id, figur_id, text, gefuehl} ]} ]`
 - `figur_id` = id aus **figuren**; leer `""` = Aktion/Beschreibung (z. B. „Sie öffnet die Tür.“)
 - `ort_id` = id aus **orte**
+- optional je Zeile: `sprechtext` (so wird gesprochen, wenn die Stimme den Text falsch ausspricht – Untertitel bleibt `text`; persische Schrift → Farsi-Stimme), `tempo` (Zahl 0.6–1.6, überschreibt das Tempo aus dem Gefühl)
+- `gefuehl` steuert die Stimme: z. B. „flüsternd“, „traurig“, „aufgeregt“, „verschmitzt“ → passender Sprechstil/Tempo
 
 **figuren** (Liste)
 `{id, name, rolle (Held|Freund|Gegenspieler|Nebenfigur|Erzähler), alter, aussehen, kleidung, charakter, stimme_sprache (de|en|fa), stimme, bild_prompt, bild}`
@@ -51,6 +53,12 @@ Erlaubte Werte in Klammern **exakt** so verwenden (die Oberfläche zeigt sie als
 
 **storyboard** (Liste, in Filmreihenfolge)
 `{id, szene_id, einstellung (Totale|Halbtotale|Nah|Groß|Detail), winkel (Augenhöhe|Von oben|Von unten|Über die Schulter), bewegung (Steht still|Schwenk|Fahrt|Zoom|Handkamera), beschreibung, dialog, dauer (Sekunden, Zahl), bild_prompt, bild}`
+
+**stimmen** (Objekt) – Aufgabe der Sprecher-Regie
+`besetzung: { <figur-id>: {voice, speed, pitch, voice_de, voice_en, voice_fa} }`, `zeilen` (nur vom Server, nicht selbst schreiben)
+- `voice` = Stimmen-id aus `GET /api/tts/voices` (bei Stimmen mit Stilen `id:stil`, z. B. `de_DE-thorsten_emotional-medium:neutral` – dann wählt das Gefühl den Stil automatisch)
+- `speed` 0.8–1.2, `pitch` Halbtöne −6…+6 (Kinder: +4 bis +5), `voice_<sprache>` = Ersatzstimme für Zeilen in anderer Sprache
+- Aufnehmen: `POST /api/projects/<id>/studio/stimmen/render` (oder in der Oberfläche „Alle Dialoge aufnehmen“)
 
 **untertitel** (Objekt) – Aufgabe des Übersetzers
 `im_film (original|de|en|fa), texte: { <zeilen-id>: {de, en, fa} }`

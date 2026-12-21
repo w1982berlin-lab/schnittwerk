@@ -40,6 +40,12 @@ def guess_gender(fig: dict) -> str:
     return "f" if len(_FEM.findall(t)) > len(_MAL.findall(t)) else "m"
 
 
+def child_pitch(fig: dict) -> int:
+    """Kinder (unter 13) bekommen eine höhere Stimme – Piper hat keine Kinderstimmen."""
+    m = re.search(r"\d+", str(fig.get("alter") or ""))
+    return 4 if m and int(m.group()) < 13 else 0
+
+
 def auto_cast(figuren: list[dict], cast: dict, voice_list: list[dict]) -> int:
     """Figuren ohne Stimme bekommen eine passende (Sprache, Geschlecht, beste Qualität, möglichst verschieden).
     Vorhandene Besetzung bleibt unangetastet. Gibt Anzahl neu besetzter Figuren zurück."""
@@ -59,6 +65,8 @@ def auto_cast(figuren: list[dict], cast: dict, voice_list: list[dict]) -> int:
         used.add(pick["id"])
         entry = {**cast.get(f["id"], {}), "voice": f"{pick['id']}:neutral" if pick.get("speakers") else pick["id"],
                  "speed": cast.get(f["id"], {}).get("speed") or 1}
+        if child_pitch(f) and "pitch" not in entry:
+            entry["pitch"] = child_pitch(f)
         for other in ("de", "en", "fa"):                 # Ersatzstimme für Zeilen in anderer Sprache
             if other != lang and not entry.get(f"voice_{other}"):
                 alt = sorted((v for v in voice_list if v["language"] == other and v.get("gender") == g and not v.get("note")),

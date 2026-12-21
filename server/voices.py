@@ -53,6 +53,82 @@ def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", text or "")).strip()
 
 
+# Gefühl (Drehbuch) → Sprechstil (nur Stimmen mit mehreren Stilen, z. B. Thorsten emotional)
+EMOTION_STYLE = [
+    (("flüster", "leise", "whisper"), "whisper"),
+    (("wütend", "zornig", "sauer", "schreit", "brüllt", "angry"), "angry"),
+    (("überrascht", "staunend", "erstaunt", "verblüfft", "surprised"), "surprised"),
+    (("lacht", "lustig", "amüsiert", "verschmitzt", "fröhlich", "kichert", "frech", "amused"), "amused"),
+    (("müde", "gähn", "verschlafen", "sleepy"), "sleepy"),
+    (("angeekelt", "igitt", "disgust"), "disgusted"),
+]
+# Gefühl → Sprechtempo (sanft, damit es natürlich bleibt)
+EMOTION_TEMPO = [
+    (("schluchz", "traurig", "flüster", "müde", "zärtlich", "sanft", "gerührt", "nachdenklich", "ruhig", "leise"), 0.94),
+    (("aufgeregt", "hastig", "eilig", "wütend", "ängstlich", "panisch", "überrascht"), 1.06),
+]
+
+
+def _feeling(z: dict) -> str:
+    """Gefühlsangabe ohne Klammer-Zusätze (z. B. Umschrift), klein geschrieben."""
+    return re.sub(r"\([^)]*\)", " ", z.get("gefuehl") or "").lower()
+
+
+def _first_match(feel: str, rules: list):
+    """Regel, deren Stichwort im Gefühlstext am weitesten vorne steht (erstes Gefühl zählt)."""
+    best, best_pos = None, len(feel) + 1
+    for words, value in rules:
+        for w in words:
+            pos = feel.find(w)
+            if 0 <= pos < best_pos:
+                best, best_pos = value, pos
+    return best
+
+
+def _style_for(voice: str, z: dict, voices: dict) -> str:
+    base, _, spk = voice.partition(":")
+    speakers = voices.get(base, {}).get("speakers") or []
+    if not speakers or (spk and spk != "neutral"):
+        return voice                                  # feste Wahl der Sprecher-Regie bleibt
+    hit = _first_match(_feeling(z), [(w, st) for w, st in EMOTION_STYLE if st in speakers])
+    return f"{base}:{hit}" if hit else voice
+
+
+def _tempo_for(z: dict) -> float:
+    if z.get("tempo"):
+        try:
+            return max(0.6, min(1.6, float(z["tempo"])))
+        except (TypeError, ValueError):
+            pass
+    return _first_match(_feeling(z), EMOTION_TEMPO) or 1.0
+
+
+def _pitch_shift(src: Path, dst: Path, semitones: float) -> None:
+    """Tonhöhe verschieben (Halbtöne), Tempo bleibt gleich. +4…+6 klingt kindlich."""
+    from . import ffmpeg_tools as ff
+    ratio = 2 ** (semitones / 12)
+    r = ff._run([ff.FFMPEG, "-y", "-v", "error", "-i", str(src), "-af", f"rubberband=pitch={ratio:.5f}:formant=shifted",
+                 "-ar", "22050", "-ac", "1", str(dst)])
+    if r.returncode != 0 or not dst.exists():
+        raise RuntimeError("Tonhöhe ändern fehlgeschlagen: " + (r.stderr or "").strip()[-200:])
+
+
+def line_plan(z: dict, cast: dict, figs: dict) -> dict:
+    """Alles, was für die Aufnahme einer Zeile nötig ist: gesprochener Text, Stimme+Stil, Tempo, Tonhöhe, Hash."""
+    spoken = _clean(z.get("sprechtext") or z.get("text"))
+    figur = figs.get(z.get("figur_id"))
+    voice, speed = _voice_for(cast, figur, spoken)
+    voices = {v["id"]: v for v in _tts().list_voices()}
+    voice = _style_for(voice, z, voices)
+    speed = round(max(0.5, min(2.0, speed * _tempo_for(z))), 3)
+    try:
+        pitch = max(-8.0, min(8.0, float((cast.get(z.get("figur_id"), {}) or {}).get("pitch") or 0)))
+    except (TypeError, ValueError):
+        pitch = 0.0
+    h = hashlib.sha1(f"{voice}|{speed}|{spoken}|{pitch}".encode()).hexdigest()[:12]
+    return {"text": spoken, "voice": voice, "speed": speed, "pitch": pitch, "hash": h}
+
+
 def _voice_for(cast: dict, figur: dict | None, text: str) -> tuple[str, float]:
     """Stimme für eine Zeile: Besetzung, passend zur Sprache des Textes."""
     tts = _tts()
@@ -84,6 +160,7 @@ class Preview(BaseModel):
     voice: str
     text: str
     speed: float = 1.0
+    pitch: float = 0.0
 
 
 @router.post("/api/tts/preview")
@@ -91,12 +168,21 @@ def preview(req: Preview):
     text = _clean(req.text)[:400]
     if not text:
         raise HTTPException(400, "Kein Text")
-    key = hashlib.sha1(f"{req.voice}|{req.speed}|{text}".encode()).hexdigest()[:16]
+    pitch = max(-8.0, min(8.0, float(req.pitch or 0)))
+    key = hashlib.sha1(f"{req.voice}|{req.speed}|{text}|{pitch}".encode()).hexdigest()[:16]
     out = TTS_CACHE / "preview" / f"{key}.mp3"
     out.parent.mkdir(exist_ok=True)
     if not out.exists():
         try:
-            _tts().synthesize(text, req.voice, out, speed=req.speed)
+            if pitch:
+                raw = out.with_suffix(".roh.wav")
+                _tts().synthesize(text, req.voice, raw, speed=req.speed)
+                try:
+                    _pitch_shift(raw, out, pitch)
+                finally:
+                    raw.unlink(missing_ok=True)
+            else:
+                _tts().synthesize(text, req.voice, out, speed=req.speed)
         except ValueError as exc:
             raise HTTPException(400, str(exc))
     return {"url": f"/tts/preview/{out.name}"}
@@ -137,6 +223,12 @@ def render_status(pid: str):
     return _render_jobs.get(pid, {"running": False, "done": 0, "total": 0, "errors": []})
 
 
+def _wav_duration(path: Path) -> float:
+    import wave
+    with wave.open(str(path), "rb") as wf:
+        return wf.getnframes() / float(wf.getframerate() or 1)
+
+
 def _render_worker(pid: str, by: str, job: dict) -> None:
     tts = _tts()
     outdir = TTS_CACHE / pid
@@ -154,17 +246,23 @@ def _render_worker(pid: str, by: str, job: dict) -> None:
                  if z.get("figur_id") and _clean(z.get("text"))]
         last_report = 0.0
         for z in lines:
-            text = _clean(z["text"])
-            voice, speed = _voice_for(cast, figs.get(z["figur_id"]), text)
-            h = hashlib.sha1(f"{voice}|{speed}|{text}".encode()).hexdigest()[:12]
-            out = outdir / f"{z['id']}_{h}.wav"
             try:
+                plan = line_plan(z, cast, figs)
+                h, voice = plan["hash"], plan["voice"]
+                out = outdir / f"{z['id']}_{h}.wav"
                 if not out.exists():
-                    info = tts.synthesize(text, voice, out, speed=speed)
-                    dur = info["duration"]
-                else:
-                    dur = results.get(z["id"], {}).get("duration") or 0
-                results[z["id"]] = {"url": f"/tts/{pid}/{out.name}", "duration": round(dur, 2), "hash": h, "voice": voice}
+                    if plan["pitch"]:
+                        raw = outdir / f"{z['id']}_{h}.roh.wav"
+                        tts.synthesize(plan["text"], voice, raw, speed=plan["speed"])
+                        try:
+                            _pitch_shift(raw, out, plan["pitch"])
+                        finally:
+                            raw.unlink(missing_ok=True)
+                    else:
+                        tts.synthesize(plan["text"], voice, out, speed=plan["speed"])
+                dur = _wav_duration(out)
+                results[z["id"]] = {"url": f"/tts/{pid}/{out.name}", "duration": round(dur, 2), "hash": h,
+                                    "voice": voice, "speed": plan["speed"], "pitch": plan["pitch"]}
             except Exception as exc:  # eine Zeile darf den Rest nicht stoppen
                 job["errors"].append(f"{figs.get(z['figur_id'], {}).get('name', '?')}: {exc}")
             job["done"] += 1

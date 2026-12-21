@@ -686,6 +686,7 @@
   function play(url) { player.src = url; player.play().catch(() => {}); }
   const LANG_NAME = { de: 'Deutsch', en: 'English', fa: 'فارسی' };
   const SPEEDS = [[0.85, '🐢 Langsam'], [1, 'Normal'], [1.15, '🐇 Schnell']];
+  const PITCHES = [[-3, '🐻 Tief'], [0, 'Normal'], [3, '🐦 Hoch'], [5, '🧒 Kind']];
   const SAMPLE = { de: 'Hallo! So klingt meine Stimme.', en: 'Hello! This is how my voice sounds.', fa: 'سلام! صدای من این‌طوری است.' };
 
   function guessGender(f) {
@@ -715,7 +716,9 @@
         const alt = ST.voices.filter((v) => v.language === L && v.gender === g).sort((a, b) => (rank[a.quality] ?? 9) - (rank[b.quality] ?? 9))[0];
         if (alt) other[`voice_${L}`] = alt.id;
       }
+      const age = parseInt(String(f.alter || '').match(/\d+/)?.[0] || '99', 10);
       cast[f.id] = { ...(cast[f.id] || {}), voice: id, speed: cast[f.id]?.speed || 1, ...other };
+      if (age < 13 && cast[f.id].pitch === undefined) cast[f.id].pitch = 4;
     }
     save('stimmen');
     renderMain();
@@ -739,13 +742,23 @@
     return sel;
   }
 
-  async function preview(voice, text, speed, btn) {
+  // Aussprache: so wird die Zeile gesprochen (Untertitel bleibt der normale Text)
+  function sayInput(z) {
+    const line = (ST.data.drehbuch.szenen || []).flatMap((s) => s.zeilen || []).find((x) => x.id === z.id);
+    if (!line) return null;
+    const inp = h('input', { type: 'text', dir: 'auto', class: 'say-input', placeholder: '🗣️ Aussprache (nur wenn die Stimme es falsch sagt)' });
+    inp.value = line.sprechtext || '';
+    inp.addEventListener('input', () => { line.sprechtext = inp.value.trim(); if (!line.sprechtext) delete line.sprechtext; save('drehbuch'); });
+    return inp;
+  }
+
+  async function preview(voice, text, speed, btn, pitch = 0) {
     if (!voice) { notify('Erst eine Stimme wählen 🙂'); return; }
     btn.disabled = true;
     const old = btn.textContent;
     btn.textContent = '⏳ …';
     try {
-      const r = await api('POST', '/api/tts/preview', { voice, text, speed });
+      const r = await api('POST', '/api/tts/preview', { voice, text, speed, pitch });
       play(r.url);
     } catch (e) { notify(e.message, true); }
     btn.disabled = false;
@@ -797,8 +810,15 @@
           onclick: (e) => { c.speed = val; speeds.querySelectorAll('.chip').forEach((x) => x.classList.remove('on')); e.target.classList.add('on'); save('stimmen'); },
         }));
       }
+      const pitches = h('div', { class: 'chips' });
+      for (const [val, label] of PITCHES) {
+        pitches.append(h('span', {
+          class: 'chip' + ((c.pitch || 0) === val ? ' on' : ''), text: label,
+          onclick: (e) => { c.pitch = val; pitches.querySelectorAll('.chip').forEach((x) => x.classList.remove('on')); e.target.classList.add('on'); save('stimmen'); },
+        }));
+      }
       const btn = h('button', { class: 'big-btn pink small' }, '▶ Probe hören');
-      btn.onclick = () => preview(c.voice, myLine, c.speed || 1, btn);
+      btn.onclick = () => preview(c.voice, myLine, c.speed || 1, btn, c.pitch || 0);
       const lines = allLines.filter((z) => z.figur_id === f.id);
       wrap.append(h('div', { class: 'card' },
         h('div', { class: 'card-head' },
@@ -807,7 +827,8 @@
             h('div', { class: 'dim', text: `${f.rolle || ''} · spricht ${LANG_NAME[lang] || lang}${f.stimme ? ' · „' + f.stimme + '“' : ''}` }))),
         h('div', { class: 'grid-2' },
           h('label', { class: 'f' }, h('span', { text: '🎙️ Stimme' }), sel),
-          h('div', { class: 'f' }, h('span', { text: '⏩ Tempo' }), speeds)),
+          h('div', { class: 'f' }, h('span', { text: '⏩ Tempo' }), speeds),
+          h('div', { class: 'f' }, h('span', { text: '🎚️ Stimmhöhe' }), pitches)),
         btn,
         lines.length && h('div', { class: 'lines', style: 'margin-top:12px' },
           ...lines.map((z) => h('div', { class: 'feed-item' },
@@ -815,7 +836,8 @@
               ? h('button', { class: 'tool-btn', text: '▶', title: 'Abspielen', onclick: () => play(recorded[z.id].url) })
               : h('span', { class: 'tool-btn', style: 'display:grid;place-items:center;opacity:.4', text: '·', title: 'Noch nicht aufgenommen' }),
             h('div', { dir: 'auto', style: 'flex:1' }, h('span', { class: 'dim', text: `Szene ${z.sceneNo} · ` }), z.text,
-              z.gefuehl ? h('span', { class: 'dim', text: `  (${z.gefuehl})` }) : null))))));
+              z.gefuehl ? h('span', { class: 'dim', text: `  (${z.gefuehl})` }) : null,
+              sayInput(z)))))));
     }
     return wrap;
   }
