@@ -90,6 +90,8 @@
         <button id="btnAddText" class="btn small" title="Text an der Abspielposition einfügen (T)">T Text</button>
         <span class="sep"></span>
         <label class="toggle"><input id="chkSnap" type="checkbox" checked> Magnet</label>
+        <span class="sep"></span>
+        <button id="btnExport" class="btn small primary" title="Fertiges Video (MP4) erstellen">🚀 Exportieren</button>
         <div class="spacer"></div>
         <span class="dim">Zoom</span>
         <input id="zoom" type="range" min="0" max="100" value="40">
@@ -129,6 +131,24 @@
       <button class="btn" data-close>Abbrechen</button>
       <button id="btnCreate" class="btn primary">Erstellen</button>
     </div>
+  </dialog>
+
+  <!-- Dialog: Export -->
+  <dialog id="dlgExport" class="dialog">
+    <h3>🚀 Film exportieren</h3>
+    <div class="formats" style="grid-template-columns:1fr 1fr">
+      <button class="format-card export-choice" data-q="vorschau"><span style="font-size:34px">⚡</span><b>Schnell</b><small>Zum Anschauen – halbe Größe</small></button>
+      <button class="format-card export-choice" data-q="hd"><span style="font-size:34px">💎</span><b>HD</b><small>Volle Qualität zum Teilen</small></button>
+    </div>
+    <div id="exportProgress" class="export-progress" hidden>
+      <div class="xp-bar" style="height:16px"><div id="exportFill" class="xp-fill"></div></div>
+      <div id="exportText" class="dim" style="margin-top:6px"></div>
+    </div>
+    <div id="exportDone" hidden style="margin-top:12px">
+      <video id="exportVideo" controls style="width:100%;border-radius:10px;background:#000"></video>
+      <a id="exportLink" class="btn primary" download style="margin-top:8px">⬇ Herunterladen</a>
+    </div>
+    <div class="dialog-actions"><button class="btn" data-close>Schließen</button></div>
   </dialog>
 
   <div id="toast" class="toast"></div>

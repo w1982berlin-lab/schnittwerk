@@ -1,0 +1,246 @@
+"""SchnittWerk – automatische Tests gegen den laufenden Server.
+
+Start:  .venv/Scripts/python tests/run_tests.py
+Legt ein eigenes Testprojekt an und räumt am Ende alles wieder auf.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+BASE = "http://127.0.0.1:8765"
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
+
+def call(method, path, body=None, expect=200):
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            code, raw = r.status, r.read()
+    except urllib.error.HTTPError as e:
+        code, raw = e.code, e.read()
+    assert code == expect, f"{method} {path}: erwartet {expect}, bekommen {code}: {raw[:300]!r}"
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        return raw
+
+
+RESULTS = []
+
+
+def test(fn):
+    t0 = time.time()
+    try:
+        fn()
+        RESULTS.append((fn.__name__, True, time.time() - t0, ""))
+        print(f"  ✅ {fn.__name__} ({time.time() - t0:.1f} s)")
+    except Exception as exc:
+        RESULTS.append((fn.__name__, False, time.time() - t0, str(exc)))
+        print(f"  ❌ {fn.__name__}: {exc}")
+        traceback.print_exc(limit=2)
+    return fn
+
+
+CTX: dict = {}
+
+
+# ------------------------------------------------------------ Tests
+
+@test
+def server_laeuft():
+    s = call("GET", "/api/status")
+    assert s["app"] == "SchnittWerk" and s["ffmpeg"] is True
+
+
+@test
+def projekt_anlegen():
+    p = call("POST", "/api/projects", {"name": "TEST – automatisch", "format": "16:9"})
+    assert p["width"] == 1920 and p["height"] == 1080 and len(p["tracks"]) == 5
+    CTX["pid"] = p["id"]
+    p2 = call("POST", "/api/projects", {"name": "TEST hochkant", "format": "9:16"})
+    assert (p2["width"], p2["height"]) == (1080, 1920)
+    call("DELETE", f"/api/projects/{p2['id']}")
+
+
+@test
+def studio_grundzustand():
+    st = call("GET", f"/api/projects/{CTX['pid']}/studio")
+    assert st["version"] >= 1 and all(v["status"] == "offen" for v in st["depts"].values())
+    assert len(st["depts"]) == 14
+    deps = call("GET", "/api/studio/departments")
+    assert [d["id"] for d in deps["departments"]][:2] == ["idee", "drehbuch"]
+
+
+@test
+def studio_bereiche_speichern():
+    pid = CTX["pid"]
+    v0 = call("GET", f"/api/projects/{pid}/studio/version")["version"]
+    call("PUT", f"/api/projects/{pid}/studio/idee", {"data": {"titel": "Testfilm", "idee": "Ein Test.", "sprachen": ["de", "fa"]}, "by": "Mensch"})
+    figuren = [{"id": "fig_a", "name": "Anna", "rolle": "Held", "stimme_sprache": "de", "aussehen": "Sie hat rote Haare."},
+               {"id": "fig_b", "name": "Behzad", "rolle": "Freund", "stimme_sprache": "fa", "aussehen": "Er trägt eine Brille."}]
+    call("PUT", f"/api/projects/{pid}/studio/figuren", {"data": figuren, "by": "Casting", "note": "Test"})
+    call("PUT", f"/api/projects/{pid}/studio/orte", {"data": [{"id": "ort_x", "name": "Küche"}], "by": "Szenenbild"})
+    drehbuch = {"logline": "Test", "szenen": [
+        {"id": "sz1", "titel": "Anfang", "ort_id": "ort_x", "zeilen": [
+            {"id": "z1", "figur_id": "fig_a", "text": "Hallo, wie geht es dir?"},
+            {"id": "z2", "figur_id": "fig_b", "text": "سلام! خوبم."},
+            {"id": "z3", "figur_id": "", "text": "Sie lachen."}]},
+        {"id": "sz2", "titel": "Ende", "ort_id": "ort_x", "zeilen": [{"id": "z4", "figur_id": "fig_b", "text": "Grün."}]}]}
+    call("PUT", f"/api/projects/{pid}/studio/drehbuch", {"data": drehbuch, "by": "Autor", "status": "pruefen"})
+    call("PUT", f"/api/projects/{pid}/studio/storyboard", {"data": [
+        {"id": "sh1", "szene_id": "sz1", "einstellung": "Totale", "beschreibung": "Küche, zwei Personen am Tisch.", "dauer": 3},
+        {"id": "sh2", "szene_id": "sz1", "einstellung": "Nah", "beschreibung": "Behzad lächelt.", "dauer": 2},
+        {"id": "sh3", "szene_id": "sz2", "einstellung": "Detail", "beschreibung": "Ein grünes Blatt.", "dauer": 2}], "by": "Kamera"})
+    st = call("GET", f"/api/projects/{pid}/studio")
+    assert st["version"] >= v0 + 5
+    assert st["idee"]["titel"] == "Testfilm"
+    assert st["depts"]["drehbuch"]["status"] == "pruefen"
+    assert st["depts"]["figuren"]["status"] == "pruefen"      # KI-Änderung → bitte prüfen
+    assert any(v["by"] == "Casting" for v in st["verlauf"])
+    assert st["drehbuch"]["szenen"][0]["zeilen"][1]["text"] == "سلام! خوبم."   # Farsi unversehrt
+
+
+@test
+def studio_fehlerhafte_eingaben():
+    pid = CTX["pid"]
+    call("PUT", f"/api/projects/{pid}/studio/gibtsnicht", {"data": {}}, expect=400)
+    call("PUT", f"/api/projects/{pid}/studio/figuren", {"data": {"falsch": 1}}, expect=400)   # Liste erwartet
+    call("POST", f"/api/projects/{pid}/studio/idee/status", {"status": "quatsch"}, expect=400)
+    call("GET", "/api/projects/zzzzzzzzzz/studio", expect=400)
+    call("GET", "/api/projects/0000000000/studio", expect=404)
+
+
+@test
+def auftraege_und_pruefungen():
+    pid = CTX["pid"]
+    t = call("POST", f"/api/projects/{pid}/tasks", {"dept": "drehbuch", "text": "Mehr Spannung", "by": "Mensch"})
+    assert t["agent"] == "Autor" and t["status"] == "offen"
+    assert any(x["id"] == t["id"] for x in call("GET", "/api/tasks/open"))
+    call("PATCH", f"/api/projects/{pid}/tasks/{t['id']}", {"status": "arbeit", "by": "Autor"})
+    call("PATCH", f"/api/projects/{pid}/tasks/{t['id']}", {"status": "fertig", "by": "Autor", "result": "ok"})
+    assert not any(x["id"] == t["id"] for x in call("GET", "/api/tasks/open"))
+    call("POST", f"/api/projects/{pid}/studio/review", {"dept": "drehbuch", "by": "Prüfer", "score": 8, "notes": "gut", "passed": True})
+    call("POST", f"/api/projects/{pid}/studio/drehbuch/status", {"status": "fertig", "by": "Mensch"})
+    st = call("GET", f"/api/projects/{pid}/studio")
+    assert st["depts"]["drehbuch"]["status"] == "fertig" and st["pruefungen"][-1]["score"] == 8
+
+
+@test
+def stimmen_liste_und_probe():
+    voices = call("GET", "/api/tts/voices")
+    langs = {v["language"] for v in voices}
+    assert {"de", "en", "fa"} <= langs, langs
+    r = call("POST", "/api/tts/preview", {"voice": "de_DE-thorsten-high", "text": "Das ist ein Test.", "speed": 1})
+    audio = urllib.request.urlopen(BASE + r["url"]).read()
+    assert len(audio) > 5000
+    call("POST", "/api/tts/preview", {"voice": "de_DE-thorsten-high", "text": "سلام", "speed": 1}, expect=400)  # falsche Sprache
+
+
+@test
+def stimmen_aufnehmen():
+    pid = CTX["pid"]
+    call("PUT", f"/api/projects/{pid}/studio/stimmen", {"data": {"besetzung": {
+        "fig_a": {"voice": "de_DE-kerstin-medium", "speed": 1.05},
+        "fig_b": {"voice": "fa_IR-amir-medium", "speed": 0.95, "voice_de": "de_DE-thorsten-high"}}}, "by": "Sprecher-Regie"})
+    call("POST", f"/api/projects/{pid}/studio/stimmen/render", {"by": "Sprecher-Regie"})
+    for _ in range(120):
+        j = call("GET", f"/api/projects/{pid}/studio/stimmen/render")
+        if not j["running"]:
+            break
+        time.sleep(0.5)
+    assert not j["errors"], j["errors"]
+    z = call("GET", f"/api/projects/{pid}/studio")["stimmen"]["zeilen"]
+    assert set(z) == {"z1", "z2", "z4"}, z.keys()            # Aktion z3 wird nicht gesprochen
+    assert z["z2"]["voice"].startswith("fa_IR") and z["z4"]["voice"].startswith("de_DE")   # Sprache automatisch
+    assert all(v["duration"] > 0.3 for v in z.values())
+
+
+@test
+def rohschnitt():
+    pid = CTX["pid"]
+    r = call("POST", f"/api/projects/{pid}/studio/rohschnitt", {"by": "Cutterin"})
+    assert r["einstellungen"] == 3 and r["zeilen"] == 3, r
+    p = call("GET", f"/api/projects/{pid}")
+    tr = {t["id"]: t for t in p["tracks"]}
+    v, a, t = tr["V1"]["clips"], tr["A1"]["clips"], tr["T1"]["clips"]
+    assert len(v) == 3 and len(a) == 3 and len(t) == 3
+    # lückenlos: jede Einstellung beginnt, wo die vorige endet
+    for x, y in zip(v, v[1:]):
+        assert abs(x["start"] + x["dur"] - y["start"]) < 0.01
+    # Stimmen liegen innerhalb ihrer Szene und überlappen nicht
+    for x, y in zip(a, a[1:]):
+        assert x["start"] + x["dur"] <= y["start"] + 0.001
+    assert abs(r["laenge"] - (v[-1]["start"] + v[-1]["dur"])) < 0.05
+    # zweiter Lauf nutzt vorhandene Tafeln/Stimmen wieder (keine doppelten Medien)
+    n_before = len(call("GET", "/api/media"))
+    call("POST", f"/api/projects/{pid}/studio/rohschnitt", {"by": "Cutterin"})
+    assert len(call("GET", "/api/media")) == n_before
+
+
+@test
+def export_mp4():
+    pid = CTX["pid"]
+    call("POST", f"/api/projects/{pid}/export", {"quality": "vorschau", "by": "Test"})
+    for _ in range(240):
+        j = call("GET", f"/api/projects/{pid}/export")
+        if not j["running"]:
+            break
+        time.sleep(0.5)
+    assert not j["error"], j["error"]
+    from server import ffmpeg_tools as ff
+    path = ROOT / "exports" / Path(j["file"]).name
+    CTX["export"] = path
+    info = ff.probe(path)
+    assert info["kind"] == "video" and info["has_audio"], info
+    assert abs(info["duration"] - j["duration"]) < 0.2, (info["duration"], j["duration"])
+    assert (info["width"], info["height"]) == (960, 540)
+
+
+@test
+def export_texte_farsi():
+    from server import export as ex
+    ass = ex.build_ass([({"start": 1, "dur": 2, "text": "سبز شد!\nZeile 2", "style": {"size": 60, "x": 50, "y": 88, "box": True}}, 0)], 1920, 1080, 1.0)
+    assert "سبز شد!\\NZeile 2" in ass and "\\pos(960,950)" in ass and ",20,-1" in ass
+    assert ex._ass_time(3661.5) == "1:01:01.50" and ex._ass_color("#ff8000") == "&H000080FF"
+
+
+@test
+def leeres_projekt_export_abgelehnt():
+    p = call("POST", "/api/projects", {"name": "TEST leer", "format": "1:1"})
+    call("POST", f"/api/projects/{p['id']}/export", {"quality": "vorschau"}, expect=400)
+    call("DELETE", f"/api/projects/{p['id']}")
+
+
+@test
+def aufraeumen():
+    pid = CTX["pid"]
+    st = call("GET", f"/api/projects/{pid}/studio")
+    for mid in st.get("schnitt", {}).get("medien", {}).values():
+        call("DELETE", f"/api/media/{mid}", expect=200)
+    call("DELETE", f"/api/projects/{pid}")
+    assert not (ROOT / "projects" / f"{pid}.studio.json").exists()
+    call("GET", f"/api/projects/{pid}/studio", expect=404)
+    if CTX.get("export"):
+        CTX["export"].unlink(missing_ok=True)
+
+
+# ------------------------------------------------------------ Ergebnis
+ok = sum(1 for r in RESULTS if r[1])
+print(f"\n{ok}/{len(RESULTS)} Tests bestanden ({sum(r[2] for r in RESULTS):.1f} s)")
+sys.exit(0 if ok == len(RESULTS) else 1)

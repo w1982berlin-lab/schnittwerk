@@ -834,6 +834,10 @@ function syncPreview(force = false) {
       if (showImg) {
         const url = '/media/' + encodeURIComponent(S.mediaById[clip.mediaId].file);
         if (L.img.dataset.src !== url) { L.img.dataset.src = url; L.img.src = url; }
+        // sanfte Bewegung für Standbilder (gleich wie im Export): abwechselnd rein/raus zoomen
+        const p = clamp((t - clip.start) / clip.dur, 0, 1);
+        const z = track.clips.indexOf(clip) % 2 === 0 ? 1 + 0.10 * p : 1.10 - 0.10 * p;
+        L.img.style.transform = `scale(${z.toFixed(4)})`;
       }
     } else if (track.kind === 'audio') {
       if (kind === 'audio') syncMediaElement(L.audio, clip, track, force);

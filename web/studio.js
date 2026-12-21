@@ -53,12 +53,12 @@
     storyboard: { what: 'Jede Kameraeinstellung wird geplant – wie ein Comic deines Films.', tip: 'Abwechslung macht spannend: mal weit weg (Totale), mal ganz nah (Groß).' },
     bilder: { soon: 'Schritt 6', what: 'Für jede Einstellung wird ein Bild gemalt – mit deinen Figuren an deinen Orten.' },
     animation: { soon: 'Schritt 6', what: 'Die gemalten Bilder fangen an, sich zu bewegen.' },
-    stimmen: { soon: 'Schritt 4', what: 'Jede Figur bekommt ihre eigene Stimme – auf Deutsch, Englisch oder Farsi.' },
+    stimmen: { what: 'Jede Figur bekommt ihre eigene Stimme – auf Deutsch, Englisch oder Farsi.', tip: 'Klick auf ▶ und hör dir die Stimme an. Passt sie zur Figur?' },
     musik: { soon: 'Schritt 5', what: 'Passende Musik und Geräusche (Schritte, Wind, Türen …) für jede Szene.' },
     schnitt: { what: 'Hier wird alles zu einem Film zusammengeschnitten.' },
     untertitel: { soon: 'Schritt 4', what: 'Untertitel in allen Sprachen – Farsi natürlich von rechts nach links.' },
     qualitaet: { what: 'Der Prüfer schaut sich jede Abteilung an und gibt Punkte.', tip: 'Unter 8 Punkten wird nachgebessert.' },
-    veroeffentlichen: { soon: 'Schritt 7', what: 'Fertiges Video, Vorschaubild, Titel und Beschreibung.' },
+    veroeffentlichen: { what: 'Hier wird dein fertiger Film als Video-Datei gemacht.', tip: '⚡ Schnell zum Anschauen, 💎 HD zum Teilen mit Familie und Freunden.' },
   };
 
   const LANGS = [['de', 'Deutsch'], ['en', 'English'], ['fa', 'فارسی']];
@@ -363,8 +363,26 @@
       wrap.append(h('div', { class: 'soon-box' },
         h('span', { class: 'e-icon', text: '✂️' }),
         h('h2', { text: 'Ab in den Schneideraum!' }),
-        h('p', { text: 'Hier setzt du alles zusammen: Videos, Bilder, Musik und Texte auf der Zeitleiste.' }),
-        h('button', { class: 'big-btn', style: 'margin-top:14px', onclick: () => showView('editor') }, '✂️ Schnitt öffnen')));
+        h('p', { text: 'Die Cutterin ✂️ setzt aus Storyboard, Stimmen und Untertiteln automatisch einen Vorab-Film zusammen. Danach kannst du alles selbst verfeinern.' }),
+        h('div', { style: 'display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:14px' },
+          h('button', {
+            class: 'big-btn gold',
+            onclick: async (e) => {
+              const b = e.currentTarget;
+              b.disabled = true;
+              b.textContent = '⏳ Cutterin schneidet …';
+              try {
+                const r = await api('POST', `/api/projects/${ST.pid}/studio/rohschnitt`, { by: 'Cutterin' });
+                notify(`🎬 Rohschnitt fertig: ${Math.round(r.laenge)} Sekunden!`);
+                await openProject(ST.pid);      // Zeitleiste neu laden (app.js)
+                await loadMedia();
+                showView('editor');
+              } catch (err) { notify(err.message, true); }
+              b.disabled = false;
+              b.textContent = '🎬 Rohschnitt bauen';
+            },
+          }, '🎬 Rohschnitt bauen'),
+          h('button', { class: 'big-btn', onclick: () => showView('editor') }, '✂️ Schnitt öffnen'))));
       wrap.append(actionBar(id, st, false));
       return wrap;
     }
@@ -380,6 +398,8 @@
       drehbuch: renderScript,
       storyboard: renderStoryboard,
       qualitaet: renderReviews,
+      stimmen: renderVoices,
+      veroeffentlichen: renderPublish,
     }[id];
     if (content) wrap.append(content());
     return wrap;
@@ -652,6 +672,206 @@
       }
     }
     wrap.prepend(h('div', { class: 'tip' }, h('span', { text: '⏱️' }), h('div', null, h('b', { text: 'Filmlänge laut Storyboard: ' }), `${Math.round(total)} Sekunden · ${shots.length} Einstellungen`)));
+    return wrap;
+  }
+
+  // ---------- Stimmen
+  const player = new Audio();
+  function play(url) { player.src = url; player.play().catch(() => {}); }
+  const LANG_NAME = { de: 'Deutsch', en: 'English', fa: 'فارسی' };
+  const SPEEDS = [[0.85, '🐢 Langsam'], [1, 'Normal'], [1.15, '🐇 Schnell']];
+  const SAMPLE = { de: 'Hallo! So klingt meine Stimme.', en: 'Hello! This is how my voice sounds.', fa: 'سلام! صدای من این‌طوری است.' };
+
+  function guessGender(f) {
+    const t = `${f.aussehen || ''} ${f.charakter || ''} ${f.stimme || ''} ${f.rolle || ''}`.toLowerCase();
+    const fem = (t.match(/\b(sie|ihre|ihr|frau|mädchen|tochter|mutter|oma|großmutter|schwester|tante|weiblich|dame)\b/g) || []).length;
+    const mal = (t.match(/\b(er|sein|seine|mann|junge|sohn|vater|opa|großvater|bruder|onkel|männlich|herr)\b/g) || []).length;
+    return fem > mal ? 'f' : 'm';
+  }
+
+  function autoCast() {
+    const cast = (ST.data.stimmen.besetzung ||= {});
+    const used = new Set();
+    for (const f of ST.data.figuren) {
+      const lang = f.stimme_sprache || 'de';
+      const g = guessGender(f);
+      const rank = { high: 0, medium: 1, low: 2, x_low: 3 };
+      const pool = ST.voices.filter((v) => v.language === lang && v.gender === g && !v.note)
+        .sort((a, b) => (rank[a.quality] ?? 9) - (rank[b.quality] ?? 9));
+      const pick = pool.find((v) => !used.has(v.id)) || pool[0] || ST.voices.find((v) => v.language === lang);
+      if (!pick) continue;
+      used.add(pick.id);
+      const id = pick.speakers ? `${pick.id}:neutral` : pick.id;
+      // zweite Stimme für Zeilen in einer anderen Sprache (z. B. Farsi)
+      const other = {};
+      for (const L of ['de', 'en', 'fa']) {
+        if (L === lang) continue;
+        const alt = ST.voices.filter((v) => v.language === L && v.gender === g).sort((a, b) => (rank[a.quality] ?? 9) - (rank[b.quality] ?? 9))[0];
+        if (alt) other[`voice_${L}`] = alt.id;
+      }
+      cast[f.id] = { ...(cast[f.id] || {}), voice: id, speed: cast[f.id]?.speed || 1, ...other };
+    }
+    save('stimmen');
+    renderMain();
+    notify('🪄 Stimmen verteilt! Hör sie dir an.');
+  }
+
+  function voiceOptions(selected) {
+    const sel = h('select');
+    sel.append(h('option', { value: '', text: '— Stimme wählen —' }));
+    for (const L of ['de', 'en', 'fa']) {
+      const grp = h('optgroup', { label: LANG_NAME[L] });
+      for (const v of ST.voices.filter((x) => x.language === L)) {
+        const sym = v.gender === 'f' ? '♀' : v.gender === 'm' ? '♂' : '•';
+        const q = { high: '★★★', medium: '★★', low: '★', x_low: '☆' }[v.quality] || '';
+        if (v.speakers) {
+          for (const sp of v.speakers) grp.append(h('option', { value: `${v.id}:${sp}`, text: `${sym} ${v.name} – ${sp} ${q}`, selected: selected === `${v.id}:${sp}` }));
+        } else grp.append(h('option', { value: v.id, text: `${sym} ${v.name} ${q}`, selected: selected === v.id }));
+      }
+      sel.append(grp);
+    }
+    return sel;
+  }
+
+  async function preview(voice, text, speed, btn) {
+    if (!voice) { notify('Erst eine Stimme wählen 🙂'); return; }
+    btn.disabled = true;
+    const old = btn.textContent;
+    btn.textContent = '⏳ …';
+    try {
+      const r = await api('POST', '/api/tts/preview', { voice, text, speed });
+      play(r.url);
+    } catch (e) { notify(e.message, true); }
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+
+  function renderVoices() {
+    const wrap = h('div');
+    if (!ST.voices) {
+      api('GET', '/api/tts/voices').then((v) => { ST.voices = v; renderMain(); }).catch((e) => notify(e.message, true));
+      wrap.append(h('div', { class: 'empty-big' }, h('span', { class: 'e-icon', text: '🎙️' }), 'Lade Stimmen …'));
+      return wrap;
+    }
+    const sd = (ST.data.stimmen ||= {});
+    const cast = (sd.besetzung ||= {});
+    const recorded = sd.zeilen || {};
+    const figs = ST.data.figuren;
+    if (!figs.length) {
+      wrap.append(h('div', { class: 'empty-big' }, h('span', { class: 'e-icon', text: '🎭' }), 'Zuerst braucht es Figuren. Dann bekommen sie Stimmen!'));
+      return wrap;
+    }
+    const allLines = (ST.data.drehbuch.szenen || []).flatMap((s, i) => (s.zeilen || []).map((z) => ({ ...z, sceneNo: i + 1, sceneTitle: s.titel })))
+      .filter((z) => z.figur_id && (z.text || '').trim());
+    const done = allLines.filter((z) => recorded[z.id]).length;
+
+    wrap.append(h('div', { class: 'action-bar' },
+      h('div', { class: 'hint', text: `${done} von ${allLines.length} Zeilen aufgenommen` }),
+      h('button', { class: 'big-btn gold small', onclick: autoCast }, '🪄 Stimmen automatisch verteilen'),
+      h('button', {
+        class: 'big-btn small',
+        onclick: async () => {
+          try {
+            await api('POST', `/api/projects/${ST.pid}/studio/stimmen/render`, { by: 'Sprecher-Regie' });
+            notify('🎙️ Aufnahme läuft! Schau rechts im Live-Verlauf.');
+          } catch (e) { notify(e.message, true); }
+        },
+      }, '🎙️ Alle Dialoge aufnehmen')));
+
+    for (const f of figs) {
+      const c = (cast[f.id] ||= { voice: '', speed: 1 });
+      const lang = f.stimme_sprache || 'de';
+      const myLine = allLines.find((z) => z.figur_id === f.id)?.text || SAMPLE[lang];
+      const sel = voiceOptions(c.voice);
+      sel.addEventListener('change', () => { c.voice = sel.value; save('stimmen'); });
+      const speeds = h('div', { class: 'chips' });
+      for (const [val, label] of SPEEDS) {
+        speeds.append(h('span', {
+          class: 'chip' + (Math.abs((c.speed || 1) - val) < 0.01 ? ' on' : ''), text: label,
+          onclick: (e) => { c.speed = val; speeds.querySelectorAll('.chip').forEach((x) => x.classList.remove('on')); e.target.classList.add('on'); save('stimmen'); },
+        }));
+      }
+      const btn = h('button', { class: 'big-btn pink small' }, '▶ Probe hören');
+      btn.onclick = () => preview(c.voice, myLine, c.speed || 1, btn);
+      const lines = allLines.filter((z) => z.figur_id === f.id);
+      wrap.append(h('div', { class: 'card' },
+        h('div', { class: 'card-head' },
+          h('span', { class: 'num', text: '🎭' }),
+          h('div', { style: 'flex:1' }, h('div', { style: 'font-size:19px;font-weight:800', text: f.name || 'Ohne Namen' }),
+            h('div', { class: 'dim', text: `${f.rolle || ''} · spricht ${LANG_NAME[lang] || lang}${f.stimme ? ' · „' + f.stimme + '“' : ''}` }))),
+        h('div', { class: 'grid-2' },
+          h('label', { class: 'f' }, h('span', { text: '🎙️ Stimme' }), sel),
+          h('div', { class: 'f' }, h('span', { text: '⏩ Tempo' }), speeds)),
+        btn,
+        lines.length && h('div', { class: 'lines', style: 'margin-top:12px' },
+          ...lines.map((z) => h('div', { class: 'feed-item' },
+            recorded[z.id]
+              ? h('button', { class: 'tool-btn', text: '▶', title: 'Abspielen', onclick: () => play(recorded[z.id].url) })
+              : h('span', { class: 'tool-btn', style: 'display:grid;place-items:center;opacity:.4', text: '·', title: 'Noch nicht aufgenommen' }),
+            h('div', { dir: 'auto', style: 'flex:1' }, h('span', { class: 'dim', text: `Szene ${z.sceneNo} · ` }), z.text,
+              z.gefuehl ? h('span', { class: 'dim', text: `  (${z.gefuehl})` }) : null))))));
+    }
+    return wrap;
+  }
+
+  // ---------- Export / Veröffentlichen
+  let exportTimer = null;
+  async function startExport(quality) {
+    const prog = $('#exportProgress'), done = $('#exportDone');
+    if (!$('#dlgExport').open) $('#dlgExport').showModal();
+    done.hidden = true;
+    prog.hidden = false;
+    $('#exportFill').style.width = '0%';
+    $('#exportText').textContent = 'Starte …';
+    try {
+      if (S?.saveTimer) await saveNow();            // aktuellen Schnitt zuerst speichern (app.js)
+      await api('POST', `/api/projects/${ST.pid}/export`, { quality, by: 'Mensch' });
+    } catch (e) { $('#exportText').textContent = '❌ ' + e.message; return; }
+    clearInterval(exportTimer);
+    exportTimer = setInterval(async () => {
+      const j = await api('GET', `/api/projects/${ST.pid}/export`).catch(() => null);
+      if (!j) return;
+      $('#exportFill').style.width = Math.round((j.progress || 0) * 100) + '%';
+      $('#exportText').textContent = j.running ? `🎞️ Wird gerendert … ${Math.round((j.progress || 0) * 100)} %` : '';
+      if (!j.running) {
+        clearInterval(exportTimer);
+        if (j.error) { $('#exportText').textContent = '❌ ' + j.error; return; }
+        $('#exportText').textContent = `🎉 Fertig in ${j.seconds} Sekunden!`;
+        $('#exportVideo').src = j.file;
+        $('#exportLink').href = j.file;
+        done.hidden = false;
+        if (ST.view === 'station' && ST.station === 'veroeffentlichen') renderMain();
+      }
+    }, 800);
+  }
+  document.querySelectorAll('.export-choice').forEach((b) => b.addEventListener('click', () => startExport(b.dataset.q)));
+  $('#btnExport').addEventListener('click', () => {
+    $('#exportProgress').hidden = true;
+    $('#exportDone').hidden = true;
+    $('#dlgExport').showModal();
+  });
+
+  function renderPublish() {
+    const wrap = h('div');
+    wrap.append(h('div', { class: 'action-bar', style: 'justify-content:center' },
+      h('button', { class: 'big-btn', onclick: () => startExport('vorschau') }, '⚡ Schnell-Video'),
+      h('button', { class: 'big-btn gold', onclick: () => startExport('hd') }, '💎 HD-Video')));
+    const list = h('div');
+    wrap.append(list);
+    api('GET', '/api/exports').then((files) => {
+      if (!files.length) {
+        list.append(h('div', { class: 'empty-big' }, h('span', { class: 'e-icon', text: '🎞️' }), 'Noch kein Video gemacht.'));
+        return;
+      }
+      for (const f of files.slice(0, 6)) {
+        list.append(h('div', { class: 'card' },
+          h('div', { class: 'card-head' }, h('span', { class: 'num', text: '🎬' }),
+            h('div', { style: 'flex:1;font-weight:800', text: f.name }),
+            h('span', { class: 'dim', text: `${(f.size / 1048576).toFixed(1)} MB · ${ago(f.time)}` }),
+            h('a', { class: 'big-btn ghost small', href: f.url, download: f.name, style: 'text-decoration:none' }, '⬇')),
+          h('video', { src: f.url, controls: true, preload: 'metadata', style: 'width:100%;max-height:360px;border-radius:12px;background:#000' })));
+      }
+    }).catch((e) => notify(e.message, true));
     return wrap;
   }
 

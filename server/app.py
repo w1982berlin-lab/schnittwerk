@@ -23,6 +23,9 @@ from pydantic import BaseModel
 
 from . import ffmpeg_tools as ff
 from . import studio
+from . import voices
+from . import roughcut
+from . import export
 
 ROOT = Path(__file__).resolve().parent.parent
 MEDIA_DIR = ROOT / "media"
@@ -46,6 +49,9 @@ async def _lifespan(_app):
 
 app = FastAPI(title="SchnittWerk", version="0.2.0", lifespan=_lifespan)
 app.include_router(studio.router)
+app.include_router(voices.router)
+app.include_router(roughcut.router)
+app.include_router(export.router)
 
 
 # ---------------------------------------------------------------- Hilfen
