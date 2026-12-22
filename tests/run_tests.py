@@ -421,11 +421,17 @@ def ganzes_team_los():
         assert st["idee"]["laenge_sek"] == 90 and st["depts"]["drehbuch"]["status"] == "offen"   # wartet in der Reihe
         opened = [t for t in call("GET", "/api/tasks/open") if t["project"] == pid]
         assert [t["dept"] for t in opened] == depts                    # Reihenfolge bleibt für den Wächter
+        call("POST", f"/api/projects/{pid}/tasks/team", {"by": "Test"}, expect=400)   # alles schon in Arbeit
         call("PATCH", f"/api/projects/{pid}/tasks/{r['auftraege'][1]['id']}", {"status": "arbeit", "by": "Autor"})
         assert call("GET", f"/api/projects/{pid}/studio")["depts"]["drehbuch"]["status"] == "arbeit"     # übernommen → leuchtet
-        call("POST", f"/api/projects/{pid}/tasks/team", {"by": "Test"}, expect=400)   # alles schon in Arbeit
-        for t in r["auftraege"][1:]:                                    # Station fertig → kein neuer Auftrag dafür
+        call("PATCH", f"/api/projects/{pid}/tasks/{r['auftraege'][1]['id']}", {"status": "abgebrochen", "by": "Autor"})
+        assert call("GET", f"/api/projects/{pid}/studio")["depts"]["drehbuch"]["status"] == "offen"      # abgebrochen → wie vorher
+        for t in r["auftraege"][2:]:                                    # Station fertig → kein neuer Auftrag dafür
             call("PATCH", f"/api/projects/{pid}/tasks/{t['id']}", {"status": "abgebrochen", "by": "Test"})
+        call("POST", f"/api/projects/{pid}/studio/idee/status", {"status": "pruefen", "by": "Test"})
+        call("PATCH", f"/api/projects/{pid}/tasks/{r['auftraege'][0]['id']}", {"status": "fertig", "by": "Test"})
+        call("PATCH", f"/api/projects/{pid}/tasks/{r['auftraege'][0]['id']}", {"status": "arbeit", "by": "Test"})
+        assert call("GET", f"/api/projects/{pid}/studio")["depts"]["idee"]["status"] == "pruefen"    # erledigt bleibt erledigt
         call("POST", f"/api/projects/{pid}/studio/drehbuch/status", {"status": "fertig", "by": "Test"})
         call("POST", f"/api/projects/{pid}/studio/figuren/status", {"status": "pruefen", "by": "Test"})
         r2 = call("POST", f"/api/projects/{pid}/tasks/team", {"by": "Test"})
@@ -433,6 +439,35 @@ def ganzes_team_los():
         assert "drehbuch" not in d2 and "idee" not in d2 and "figuren" not in d2 and "orte" in d2, d2   # fertig/anschauen → übersprungen
     finally:
         call("DELETE", f"/api/projects/{pid}")
+
+
+@test
+def video_liste_und_loeschen_robust():
+    """Projekt-Liste der Videos: paralleler Export verliert keinen Eintrag, kaputte Datei stürzt nicht ab;
+    Löschen „alles oder nichts“ übersteht eine Datei, die zwischendurch verschwindet."""
+    from server import export as ex
+    from server.fsutil import remove_all
+    td = Path(tempfile.mkdtemp(prefix="sw_idx_"))
+    old_dir, old_index, old_jobs = ex.EXPORT_DIR, ex.INDEX, dict(ex._jobs)
+    try:
+        ex.EXPORT_DIR, ex.INDEX = td, td / "_projekte.json"
+        ex._jobs.clear()
+        ex._jobs["aaa"] = {"running": True, "out": "Film_A.mp4"}       # A rendert noch, Datei gibt es noch nicht
+        ex._remember_export("Film_A.mp4", "aaa")
+        ex._remember_export("Film_B.mp4", "bbb")
+        assert ex._read_index() == {"Film_A.mp4": "aaa", "Film_B.mp4": "bbb"}, ex._read_index()
+        ex.INDEX.write_text("[1, 2]", encoding="utf-8")
+        assert ex._read_index() == {}
+        ex._remember_export("Film_C.mp4", "ccc")                       # kein Absturz
+    finally:
+        ex.EXPORT_DIR, ex.INDEX = old_dir, old_index
+        ex._jobs.clear(); ex._jobs.update(old_jobs)
+    a_, b_ = td / "a.mp4", td / "b.mp4"
+    a_.write_bytes(b"a")
+    assert remove_all([a_, b_]) and not a_.exists()                    # b gibt es nicht → zählt als weg
+    assert not list(td.glob("*.weg"))
+    import shutil as _sh
+    _sh.rmtree(td, ignore_errors=True)
 
 
 @test

@@ -43,6 +43,7 @@ Regeln:
 - [x] 28. Dritter Film auf Farsi als Gesamttest der dritten Sprache (Stimmen, Schrift, Untertitel, Film-Check)
 - [x] 29. Prozess verkürzen: „🤖 Ganzes Team, los!“ – ein Knopf gibt allen offenen Stationen gleichzeitig einen Auftrag
 - [x] 30. Gesamttest „Ganzes Team, los!“ mit echtem Agenten-Team + Fortschrittsleiste auf der Karte
+- [x] 31. Dritte unabhängige Prüfung (Änderungen seit ac8e6ae) – Funde beheben, „✖ Team stoppen“
 
 ## Protokoll
 
@@ -186,3 +187,10 @@ Regeln:
   alle auf einmal); Knopf versteckt, solange eine Runde läuft; „Bitte anschauen!“-Stationen werden nicht neu vergeben;
   Anleitung ergänzt (Autor legt ids fest, keine Einzel-Geräusche → im Dialog hörbar machen, Abspann-Musik,
   Storyboard-Dialog-Format, Mensch schließt ab, Nachbessern ohne Auftrag). Tests 34/34.
+- 19:25 **Dritte unabhängige Prüfung** (Punkt 31): 4 Funde (nichts Schweres), alle behoben + Tests:
+  zwei gleichzeitige Exporte verlieren keinen Eintrag in der Projekt-Liste der Videos mehr; kaputte Listendatei →
+  kein Absturz; Löschen „alles oder nichts“ übersteht eine Datei, die zwischendurch verschwindet, und holt bei jedem
+  Fehler alles zurück; abgebrochener Auftrag setzt die Station wieder auf ihren alten Stand (leuchtet nicht ewig),
+  erneutes Übernehmen überschreibt „Bitte anschauen!“ nicht. Neu: **„✖ Team stoppen“** in der Fortschrittsleiste (falls
+  kein Team läuft, hängen Aufträge nicht ewig); abgebrochene zählen nicht mehr mit. Tests 35/35.
+  (Hinweis: Testlauf dauerte länger, weil parallel die DCM-Tests einer anderen Sitzung liefen – CPU 92 %, nicht von mir.)

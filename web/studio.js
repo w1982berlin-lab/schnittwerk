@@ -903,7 +903,7 @@
     const tasks = (ST.data.aufgaben || []).filter((t) => t.gruppe);
     if (!tasks.length) return null;
     const last = tasks.reduce((a, b) => (b.created > a.created ? b : a)).gruppe;
-    const group = tasks.filter((t) => t.gruppe === last).sort((a, b) => a.created - b.created);
+    const group = tasks.filter((t) => t.gruppe === last && t.status !== 'abgebrochen').sort((a, b) => a.created - b.created);
     const done = group.filter((t) => t.status === 'fertig').length;
     const left = group.filter((t) => t.status === 'offen' || t.status === 'arbeit');
     if (!left.length) return null;                                  // Runde vorbei → Leiste weg
@@ -912,7 +912,16 @@
     return h('div', { class: 'team-bar' },
       h('div', { class: 'team-bar-head' },
         h('b', { text: `🤖 Team arbeitet: ${done} von ${group.length} fertig` }),
-        h('span', { class: 'dim', text: `${now.status === 'arbeit' ? 'gerade' : 'als Nächstes'}: ${d.icon} ${d.name} (${d.agent})` })),
+        h('span', { class: 'dim', text: `${now.status === 'arbeit' ? 'gerade' : 'als Nächstes'}: ${d.icon} ${d.name} (${d.agent})` }),
+        h('button', { class: 'big-btn ghost small team-stop', title: 'Alle Aufträge dieser Runde, die noch nicht fertig sind, zurücknehmen',
+          onclick: async (ev) => {
+            if (!confirm('Team stoppen? Was schon fertig ist, bleibt.')) return;
+            ev.target.disabled = true;
+            try {
+              for (const t of left) await api('PATCH', `/api/projects/${ST.pid}/tasks/${t.id}`, { status: 'abgebrochen', by: 'Mensch' });
+              await reload(); renderAll(); notify('✋ Team gestoppt – du kannst jederzeit neu starten.');
+            } catch (e) { notify(e.message, true); ev.target.disabled = false; }
+          } }, '✖ Team stoppen')),
       h('div', { class: 'team-dots' }, ...group.map((t) => h('span', {
         class: 'team-dot ' + t.status, title: `${dept(t.dept).name}: ${t.status}`, text: dept(t.dept).icon }))));
   }

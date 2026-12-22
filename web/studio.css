@@ -300,3 +300,4 @@ dialog.tour { width: min(820px, 94vw); text-align: center; }
 .team-dot.fertig { opacity: 1; border-color: var(--lime); background: #2bff8822; }
 .team-dot.abgebrochen { opacity: .35; border-style: dashed; }
 @keyframes teamPulse { 50% { transform: scale(1.08); } }
+.team-stop { margin-left: auto; }

@@ -441,14 +441,16 @@ _index_lock = threading.Lock()
 
 def _read_index() -> dict:
     try:
-        return json.loads(INDEX.read_text(encoding="utf-8"))
+        d = json.loads(INDEX.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    return d if isinstance(d, dict) else {}         # kaputte Datei → leer statt Absturz
 
 
 def _remember_export(name: str, pid: str) -> None:
     with _index_lock:
-        idx = {k: v for k, v in _read_index().items() if (EXPORT_DIR / k).exists()}
+        running = {j.get("out") for j in _jobs.values() if j.get("running")}   # Datei entsteht erst am Ende
+        idx = {k: v for k, v in _read_index().items() if (EXPORT_DIR / k).exists() or k in running}
         idx[name] = pid
         tmp = INDEX.with_name(f"_projekte_{uuid.uuid4().hex[:6]}.tmp")
         tmp.write_text(json.dumps(idx, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -488,7 +490,7 @@ def start_export(pid: str, req: ExportRequest):
             raise
         job = {"id": uuid.uuid4().hex[:8], "running": True, "progress": 0.0, "file": None, "error": None,
                "duration": round(plan["duration"], 2), "quality": req.quality, "started": time.time(),
-               "segments_new": len(plan["segments"])}
+               "segments_new": len(plan["segments"]), "out": out.name}
         _jobs[pid] = job
     threading.Thread(target=_run, args=(pid, plan, job, req.by), daemon=True).start()
     return job

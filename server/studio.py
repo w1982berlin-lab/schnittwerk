@@ -339,6 +339,7 @@ def create_task(pid: str, req: NewTask):
     }
     with _lock:
         data = load(pid)
+        task["vorher"] = data["depts"][req.dept]["status"]    # zum Zurücksetzen, falls abgebrochen wird
         data["aufgaben"].append(task)
         _set_status(data, req.dept, "arbeit", dept["agent"])
         _log(data, req.by, req.dept, f"Auftrag an {dept['agent']}: {task['text'] or dept['name'] + ' erstellen'}")
@@ -412,17 +413,24 @@ def update_task(pid: str, tid: str, req: TaskUpdate):
         task = next((t for t in data["aufgaben"] if t["id"] == tid), None)
         if not task:
             raise HTTPException(404, "Auftrag nicht gefunden")
+        before = task["status"]
         task.update(status=req.status, result=req.result or task["result"], updated=time.time())
         who = req.by or task["agent"]
+        station = data["depts"][task["dept"]]
         if req.status == "fertig":
             if data["depts"][task["dept"]]["status"] != "fertig":
                 _set_status(data, task["dept"], "pruefen", who)
             _log(data, who, task["dept"], "Auftrag erledigt – bitte prüfen 👀" + (f" ({req.result})" if req.result else ""))
         elif req.status == "arbeit":
-            if data["depts"][task["dept"]]["status"] != "fertig":
+            if before == "offen" and station["status"] != "fertig":   # nur echtes Übernehmen lässt die Station leuchten
+                task.setdefault("vorher", station["status"])
                 _set_status(data, task["dept"], "arbeit", who)
             _log(data, who, task["dept"], "hat den Auftrag übernommen ⚙️")
         elif req.status == "abgebrochen":
+            others = any(t is not task and t["dept"] == task["dept"] and t["status"] in ("offen", "arbeit")
+                         for t in data["aufgaben"])
+            if before in ("offen", "arbeit") and "vorher" in task and station["status"] == "arbeit" and not others:
+                _set_status(data, task["dept"], task["vorher"], who)          # Station wieder wie vorher
             _log(data, who, task["dept"], "Auftrag abgebrochen")
         _save(pid, data)
         return task
