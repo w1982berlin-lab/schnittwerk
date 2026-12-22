@@ -52,7 +52,7 @@
     look: { what: 'Wie soll der Film aussehen? Stil und Farben für alle Bilder.', tip: 'Das „Zauberwort“ wird jedem Bild mitgegeben – so passt alles zusammen.' },
     storyboard: { what: 'Jede Kameraeinstellung wird geplant – wie ein Comic deines Films.', tip: 'Abwechslung macht spannend: mal weit weg (Totale), mal ganz nah (Groß).' },
     bilder: { what: 'Für jede Einstellung wird ein Bild gemalt – mit deinen Figuren an deinen Orten.' },
-    animation: { soon: 'Schritt 6', what: 'Die gemalten Bilder fangen an, sich zu bewegen.' },
+    animation: { what: 'Die Bilder bewegen sich: zoomen, schwenken, fahren – wie eine echte Kamera.' },
     stimmen: { what: 'Jede Figur bekommt ihre eigene Stimme – auf Deutsch, Englisch oder Farsi.', tip: 'Klick auf ▶ und hör dir die Stimme an. Passt sie zur Figur?' },
     musik: { what: 'Passende Musik und Geräusche (Schritte, Wind, Türen …) für jede Szene.' },
     schnitt: { what: 'Hier wird alles zu einem Film zusammengeschnitten.' },
@@ -395,7 +395,7 @@
       return wrap;
     }
 
-    wrap.append(actionBar(id, st, !['bilder', 'veroeffentlichen'].includes(id)));   // Bilder malt (noch) kein Agent – du setzt sie ein
+    wrap.append(actionBar(id, st, !['bilder', 'veroeffentlichen', 'animation'].includes(id)));   // Bilder malt (noch) kein Agent – du setzt sie ein
     if (info.tip) wrap.append(h('div', { class: 'tip' }, h('span', { text: '💡' }), h('div', null, h('b', { text: 'Tipp: ' }), info.tip)));
 
     const content = {
@@ -410,6 +410,7 @@
       untertitel: renderSubtitles,
       musik: renderMusic,
       bilder: renderImages,
+      animation: renderAnimation,
       veroeffentlichen: renderPublish,
     }[id];
     if (content) wrap.append(content());
@@ -969,6 +970,58 @@
           h('button', { class: 'big-btn small', onclick: () => file.click() }, shot.bild ? '🔁 Anderes Bild' : '📁 Bild einsetzen'),
           shot.bild && h('button', { class: 'big-btn ghost small', title: 'Bild entfernen', onclick: () => { shot.bild = ''; save('storyboard'); renderMain(); } }, '✕'),
           file)));
+    });
+    wrap.append(grid);
+    return wrap;
+  }
+
+  // ---------- Animation (Kamerabewegung auf den Bildern)
+  const MOVES = [['Steht still', '🧊 Ruhig'], ['Zoom', '🔍 Zoom'], ['Fahrt', '🎥 Fahrt'], ['Schwenk', '↔️ Schwenk'], ['Handkamera', '📳 Wackeln']];
+
+  function renderAnimation() {
+    const wrap = h('div');
+    const shots = ST.data.storyboard || [];
+    if (!shots.length) {
+      wrap.append(h('div', { class: 'empty-big' }, h('span', { class: 'e-icon', text: '🎬' }), 'Zuerst plant die Kamera die Einstellungen (Storyboard).'));
+      return wrap;
+    }
+    wrap.append(h('div', { class: 'card' },
+      h('div', { class: 'card-head' }, h('span', { class: 'num', text: '🎞️' }),
+        h('div', { style: 'flex:1;font-size:19px;font-weight:800', text: 'Wie bewegt sich die Kamera in jedem Bild?' })),
+      h('div', { style: 'display:flex;gap:12px;flex-wrap:wrap' },
+        h('button', {
+          class: 'big-btn gold small',
+          onclick: async (e) => {
+            const b = e.currentTarget;
+            b.disabled = true;
+            try {
+              await flushSave('storyboard');
+              await api('POST', `/api/projects/${ST.pid}/studio/rohschnitt`, { by: 'Animator' });
+              if (typeof S !== 'undefined' && S.project?.id === ST.pid) { await openProject(ST.pid); await loadMedia(); }
+              notify('🎞️ Neu geschnitten – schau es dir im Schnitt an!');
+            } catch (err) { notify(err.message, true); }
+            b.disabled = false;
+          },
+        }, '🎬 Neu schneiden'),
+        h('button', { class: 'big-btn small', onclick: () => showView('editor') }, '▶ Im Schnitt ansehen'))));
+    const sceneNo = Object.fromEntries((ST.data.drehbuch.szenen || []).map((sc, i) => [sc.id, i + 1]));
+    const grid = h('div', { class: 'shot-grid' });
+    const perScene = {};
+    shots.forEach((shot) => {
+      const sn = sceneNo[shot.szene_id] || '?';
+      perScene[sn] = (perScene[sn] || 0) + 1;
+      const img = h('div', { class: 'shot-img' + (shot.bild ? '' : ' empty'), text: shot.bild ? '' : '🎞️' });
+      if (shot.bild) img.style.backgroundImage = `url("${shot.bild}")`;
+      const chips = h('div', { class: 'chips' });
+      for (const [val, label] of MOVES) {
+        chips.append(h('span', {
+          class: 'chip' + ((shot.bewegung || 'Steht still') === val ? ' on' : ''), text: label,
+          onclick: (e) => { shot.bewegung = val; chips.querySelectorAll('.chip').forEach((x) => x.classList.remove('on')); e.target.classList.add('on'); save('storyboard'); },
+        }));
+      }
+      grid.append(h('div', { class: 'shot-tile' }, img,
+        h('div', { class: 'shot-cap' }, h('b', { text: `Szene ${sn} · Bild ${perScene[sn]}` })),
+        h('div', { class: 'shot-desc dim', text: shot.beschreibung || '' }), chips));
     });
     wrap.append(grid);
     return wrap;

@@ -73,9 +73,11 @@ Regeln:
   eigenes Bild/Zeichnung einsetzen → ersetzt im Rohschnitt die Platzhalter-Tafel. Fehler behoben: Bildpfade mit
   Leerzeichen wurden nicht gefunden. Browser zeigte nach Updates alte Oberfläche (Cache) → Server sendet jetzt no-cache.
   Tests 22/22.
-- 15:00 Kinder-Test (Screenshots aller Stationen, Agent brach 2× mit Verbindungsfehler ab → selbst gemacht):
+- 14:30 Kinder-Test (Screenshots aller Stationen, Agent brach 2× mit Verbindungsfehler ab → selbst gemacht):
   Veröffentlichen ohne sinnlosen Agenten-Knopf, dafür 🚀 Ein-Klick-Film; Videoliste nur noch vom aktuellen Projekt;
   veraltete erzeugte Medien (alte Tafeln/Aufnahmen/Musik) werden automatisch entfernt – Medienliste 128 → 49. Tests 23/23.
-- 15:40 **Animation / Kamerabewegung**: 7 Bewegungen (Zoom rein/raus, Fahrt, Ruhig, Schwenk links/rechts, Wackeln) –
+- 14:45 **Animation / Kamerabewegung**: 7 Bewegungen (Zoom rein/raus, Fahrt, Ruhig, Schwenk links/rechts, Wackeln) –
   Rohschnitt übernimmt sie aus dem Storyboard („Schwenk“, „Fahrt“, „Handkamera“ …), im Editor je Bild umschaltbar,
   Vorschau und Export rechnen mit denselben Formeln. Eigenschaften-Feld lief rechts über → behoben. Tests 24/24.
+- 14:55 **Animation-Station** auf der Karte freigeschaltet: Bewegung je Bild wählen (Ruhig/Zoom/Fahrt/Schwenk/Wackeln),
+  „Neu schneiden“, „Im Schnitt ansehen“. Jetzt sind 13 von 14 Stationen fertig.
