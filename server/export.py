@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -27,6 +28,7 @@ from pydantic import BaseModel
 
 from . import ffmpeg_tools as ff
 from . import studio
+from .fsutil import remove_all, replace_retry
 
 ROOT = Path(__file__).resolve().parent.parent
 EXPORT_DIR = ROOT / "exports"
@@ -348,7 +350,8 @@ def _render_segment(seg: dict) -> str | None:
     return None
 
 
-TARGET_LUFS, TARGET_PEAK_DB = -16.0, -1.5            # wie Online-Videos; Spitzen mit etwas Luft
+TARGET_LUFS, TARGET_PEAK_DB = -16.0, -1.5
+SILENT_LUFS = -69.5                               # ebur128: digitale Stille = −70.0 LUFS            # wie Online-Videos; Spitzen mit etwas Luft
 
 
 def loudness(path: Path) -> tuple[float | None, float | None]:
@@ -367,7 +370,7 @@ def normalize_wav(wav: Path) -> float:
     """Ganzen Ton mit EINER festen Verstärkung auf ≈ −16 LUFS bringen (kein Pumpen: Abstände wie Musik-unter-
     Sprache bleiben exakt). Ein Limiter fängt nur seltene Spitzen ab. Gibt die Verstärkung in dB zurück."""
     lufs, _peak = loudness(wav)
-    if lufs is None or lufs < -70:                   # (fast) stumm → nichts tun
+    if lufs is None or lufs <= SILENT_LUFS:          # stumm (ebur128 meldet genau −70) → nichts tun
         return 0.0
     gain = max(-12.0, min(15.0, TARGET_LUFS - lufs))
     if abs(gain) < 0.3:
@@ -432,6 +435,26 @@ def _safe(name: str) -> str:
     return re.sub(r"[^\w\-äöüÄÖÜß ]", "_", name).strip()[:60] or "Film"
 
 
+INDEX = EXPORT_DIR / "_projekte.json"          # Video-Datei → Projekt-id (Namen können doppelt sein)
+_index_lock = threading.Lock()
+
+
+def _read_index() -> dict:
+    try:
+        return json.loads(INDEX.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _remember_export(name: str, pid: str) -> None:
+    with _index_lock:
+        idx = {k: v for k, v in _read_index().items() if (EXPORT_DIR / k).exists()}
+        idx[name] = pid
+        tmp = INDEX.with_name(f"_projekte_{uuid.uuid4().hex[:6]}.tmp")
+        tmp.write_text(json.dumps(idx, ensure_ascii=False, indent=1), encoding="utf-8")
+        replace_retry(tmp, INDEX)
+
+
 # ---------------------------------------------------------------- API
 
 class ExportRequest(BaseModel):
@@ -454,6 +477,7 @@ def start_export(pid: str, req: ExportRequest):
         media = {m["id"]: m for m in appmod._load_media()}
         stamp = time.strftime("%Y-%m-%d_%H-%M-%S")
         out = EXPORT_DIR / f"{_safe(project['name'])}_{stamp}_{req.quality}.mp4"
+        _remember_export(out.name, pid)
         if not _running_any():
             _clean_segment_cache()              # nur aufräumen, wenn kein anderer Export Zwischenclips braucht
         workdir = Path(tempfile.mkdtemp(prefix="sw_export_"))
@@ -481,7 +505,9 @@ def list_exports(projekt: str | None = None):
     if projekt:                                  # nur Videos dieses Projekts
         from . import app as appmod
         prefix = _safe(appmod.get_project(projekt)["name"]) + "_"
-        files = [p for p in files if p.name.startswith(prefix)]
+        idx = _read_index()                      # sicher über die id; alte Videos ohne Eintrag: über den Namen
+        files = [p for p in files if idx.get(p.name) == projekt or
+                 (p.name not in idx and p.name.startswith(prefix))]
     return [{"name": p.name, "url": f"/exports/{p.name}", "size": p.stat().st_size, "time": p.stat().st_mtime}
             for p in files]
 
@@ -499,7 +525,8 @@ def delete_export(name: str):
         raise HTTPException(409, "Gerade wird ein Video gemacht – bitte kurz warten.")
     path = _export_file(name)
     size = path.stat().st_size
-    path.unlink()
+    if not remove_all([path]):
+        raise HTTPException(409, "Das Video läuft gerade (Player/Download) – kurz stoppen und nochmal versuchen.")
     return {"ok": True, "frei_mb": round(size / 1048576, 1)}
 
 
@@ -514,15 +541,18 @@ def clean_exports(pid: str, req: CleanRequest):
         raise HTTPException(409, "Gerade wird ein Video gemacht – bitte kurz warten.")
     keep = max(1, int(req.behalten))
     old = list_exports(projekt=pid)[keep:]
-    freed = 0
+    freed, done, busy = 0, 0, 0
     for f in old:
         try:
             p = _export_file(f["name"])
-            freed += p.stat().st_size
-            p.unlink()
+            size = p.stat().st_size
         except (HTTPException, OSError):
-            pass
-    return {"ok": True, "geloescht": len(old), "frei_mb": round(freed / 1048576, 1)}
+            continue
+        if remove_all([p], tries=10):
+            freed, done = freed + size, done + 1
+        else:
+            busy += 1                            # gerade geöffnet → bleibt, nächstes Mal wieder
+    return {"ok": True, "geloescht": done, "offen": busy, "frei_mb": round(freed / 1048576, 1)}
 
 
 @router.get("/exports/{name}")

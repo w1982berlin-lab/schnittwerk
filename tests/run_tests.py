@@ -476,6 +476,7 @@ def titel_und_abspann():
     if st["idee"].get("titel"):
         first_line = min((c["start"] for c in texts if c.get("zeile_id")), default=99)
         assert len(titles) == 1 and titles[0]["text"] == st["idee"]["titel"] and first_line >= 3.0, (titles, first_line)
+        assert titles[0]["style"]["y"] == 74, titles[0]["style"]       # Testfilm hat nur Platzhalter-Tafeln → Titel unten
     import urllib.request
     with urllib.request.urlopen(f"{BASE}/api/projects/{pid}/untertitel/original.srt") as resp:
         assert st["idee"]["titel"] not in resp.read().decode("utf-8-sig")        # Titel gehört nicht in die Untertitel
@@ -513,6 +514,19 @@ def film_check():
     assert all(c["ok"] for c in evaluate(good, 30.0))
     bad = {"duration": 25.0, "blacks": [(10.0, 11.0)], "silences": [(20.0, 25.0)], "lufs": -28.0, "peak": 0.2}
     assert [c["ok"] for c in evaluate(bad, 30.0)] == [False] * 5
+    black = {"duration": 15.0, "blacks": [(0.0, 14.97)], "silences": [], "lufs": -16.0, "peak": -2.0}
+    assert not {c["id"]: c for c in evaluate(black, 15.0)}["schwarz"]["ok"]      # ganz schwarzer Film
+    tail = {"duration": 40.0, "blacks": [(20.0, 40.0)], "silences": [], "lufs": -16.0, "peak": -2.0}
+    assert not {c["id"]: c for c in evaluate(tail, 40.0)}["schwarz"]["ok"]       # langes Schwarz am Ende
+    mute = {c["id"]: c for c in evaluate({**good, "lufs": -70.0, "peak": None}, 30.0)}
+    assert not mute["lautheit"]["ok"] and mute["lautheit"]["text"] == "kein Ton gefunden"
+    from server.export import normalize_wav
+    from server import ffmpeg_tools as ff
+    silent = Path(tempfile.gettempdir()) / "sw_test_still.wav"
+    subprocess.run([ff.FFMPEG, "-y", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "2",
+                    str(silent)], check=True)
+    assert normalize_wav(silent) == 0.0                           # Stille wird nicht hochgedreht
+    silent.unlink(missing_ok=True)
     pid = CTX["pid"]
     other = call("POST", "/api/projects", {"name": "TEST ohne Video", "format": "16:9"})
     call("POST", f"/api/projects/{other['id']}/filmcheck", {"by": "Test"}, expect=400)
@@ -542,12 +556,20 @@ def videos_loeschen_und_aufraeumen():
         os.utime(dst, (time.time() - 100 * (i + 1),) * 2)           # älter als das Original
         copies.append(dst)
     from urllib.parse import quote as _q
+    if os.name == "nt":                                             # Video läuft gerade im Player → 409, bleibt ganz
+        with open(copies[2], "rb"):
+            call("DELETE", f"/api/exports/{_q(copies[2].name)}", expect=409)
+        assert copies[2].exists() and not copies[2].with_name(copies[2].name + ".weg").exists()
     call("DELETE", f"/api/exports/{_q(copies[2].name)}")
     assert not copies[2].exists()
     call("DELETE", "/api/exports/..%2Fserver%2Fapp.py", expect=404)
     call("DELETE", "/api/exports/nicht_da.mp4", expect=404)
+    if os.name == "nt":                                             # offenes Video zählt nicht als gelöscht
+        with open(copies[1], "rb"):
+            r = call("POST", f"/api/projects/{pid}/exports/aufraeumen", {"behalten": 1})
+        assert r["geloescht"] == 1 and r["offen"] == 1 and copies[1].exists(), r
     r = call("POST", f"/api/projects/{pid}/exports/aufraeumen", {"behalten": 1})
-    assert r["geloescht"] == 2 and src.exists() and not any(c.exists() for c in copies), r
+    assert src.exists() and not any(c.exists() for c in copies), r
 
 
 @test
@@ -558,6 +580,11 @@ def videos_je_projekt_und_aufraeumen():
     other = call("POST", "/api/projects", {"name": "TEST anderes", "format": "1:1"})
     assert CTX["export"].name not in {f["name"] for f in call("GET", f"/api/exports?projekt={other['id']}")}
     call("DELETE", f"/api/projects/{other['id']}")
+    same = call("POST", "/api/projects", {"name": call("GET", f"/api/projects/{pid}")["name"], "format": "1:1"})
+    try:                                                            # gleicher Name ≠ gleiches Projekt
+        assert CTX["export"].name not in {f["name"] for f in call("GET", f"/api/exports?projekt={same['id']}")}
+    finally:
+        call("DELETE", f"/api/projects/{same['id']}")
     # veraltete erzeugte Medien (z. B. Tafel nach Bildwechsel) werden entfernt, benutzte bleiben
     st = call("GET", f"/api/projects/{pid}/studio")
     used = {c["mediaId"] for t in call("GET", f"/api/projects/{pid}")["tracks"] for c in t["clips"]}

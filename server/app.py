@@ -31,7 +31,7 @@ from . import oneclick
 from . import music
 from . import poster
 from . import filmcheck
-from .fsutil import replace_retry
+from .fsutil import remove_all, replace_retry
 
 ROOT = Path(__file__).resolve().parent.parent
 MEDIA_DIR = ROOT / "media"
@@ -227,20 +227,12 @@ def delete_media(media_id: str):
         item = next((m for m in items if m["id"] == media_id), None)
         if not item:
             raise HTTPException(404, "Medium nicht gefunden")
-        path = MEDIA_DIR / item["file"]
-        for i in range(20):                            # Windows: Datei evtl. kurz offen (Player, Vorschau) → warten
-            try:
-                path.unlink(missing_ok=True)
-                break
-            except PermissionError:
-                if i == 19:
-                    raise HTTPException(409, "Die Datei ist gerade geöffnet (z. B. im Player) – später nochmal versuchen.")
-                time.sleep(0.05)
+        files = [MEDIA_DIR / item["file"]] + [p for folder in (THUMB_DIR, PREVIEW_DIR)
+                                              for p in folder.glob(f"{media_id}*")]
+        if not remove_all(files):                      # Original + Vorschau + Bildchen: alles oder nichts
+            raise HTTPException(409, "Die Datei ist gerade geöffnet (z. B. im Player) – später nochmal versuchen.")
         items.remove(item)                             # erst nach dem Löschen austragen → keine verwaisten Dateien
         _save_media(items)
-    for folder in (THUMB_DIR, PREVIEW_DIR):
-        for p in folder.glob(f"{media_id}*"):
-            p.unlink(missing_ok=True)
     return {"ok": True}
 
 

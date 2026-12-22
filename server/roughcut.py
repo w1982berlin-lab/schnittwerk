@@ -330,9 +330,12 @@ def rough_cut(pid: str, req: RoughCutRequest):
 
         film_title = (data.get("idee", {}).get("titel") or "").strip()
         if film_title:                                 # Filmtitel groß über dem ersten Bild
+            # Platzhalter-Tafel hat in der Mitte Text → Titel dann in die freie Fläche darunter
+            on_card = bool(scenes) and not shot_image(scene_shots(scenes[0])[0])
             t_clips.append({"id": uuid.uuid4().hex[:8], "mediaId": None, "start": 0.4, "in": 0, "dur": TITLE_SEC,
                             "text": film_title, "titel": True,
-                            "style": {"size": round(h * 0.1), "color": "#ffd23d", "x": 50, "y": 42, "box": True}})
+                            "style": {"size": round(h * 0.1), "color": "#ffd23d", "x": 50, "y": 74 if on_card else 42,
+                                      "box": True}})
         for si, sc in enumerate(scenes, 1):
             # 1) Stimmen der Szene hintereinander
             lines = [z for z in sc.get("zeilen", []) if z.get("figur_id") and (z.get("text") or "").strip()]

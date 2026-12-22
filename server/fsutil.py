@@ -16,3 +16,32 @@ def replace_retry(tmp: Path, path: Path, tries: int = 40, wait: float = 0.025) -
             if i == tries - 1:
                 raise
             time.sleep(wait)
+
+
+def remove_all(paths, tries: int = 20, wait: float = 0.05) -> bool:
+    """Mehrere Dateien „alles oder nichts“ löschen. Unter Windows lässt sich eine Datei, die gerade jemand offen hat
+    (Player, Vorschau, Download), weder löschen noch umbenennen. Darum erst alle umbenennen (mit kurzem Warten);
+    klemmt eine, werden die schon umbenannten zurückgeholt → False, und nichts ist halb gelöscht."""
+    moved: list[tuple[Path, Path]] = []
+    for p in paths:
+        p = Path(p)
+        if not p.exists():
+            continue
+        tmp = p.with_name(p.name + ".weg")
+        for i in range(tries):
+            try:
+                p.replace(tmp)
+                moved.append((p, tmp))
+                break
+            except PermissionError:
+                if i == tries - 1:
+                    for orig, t in reversed(moved):
+                        t.replace(orig)
+                    return False
+                time.sleep(wait)
+    for _orig, t in moved:
+        try:
+            t.unlink()
+        except OSError:
+            pass
+    return True

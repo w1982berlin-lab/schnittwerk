@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from . import ffmpeg_tools as ff
 from . import studio
-from .export import EXPORT_DIR, list_exports
+from .export import EXPORT_DIR, SILENT_LUFS, _jobs, list_exports
 
 router = APIRouter()
 
@@ -54,6 +54,8 @@ def evaluate(m: dict, expected: float) -> list[dict]:
                    "text": f"{d:.1f} s – passt zur Zeitleiste" if diff <= 0.5 else
                    f"{d:.1f} s, die Zeitleiste ist {expected:.1f} s lang"})
     lufs = m["lufs"]
+    if lufs is not None and lufs <= SILENT_LUFS:     # ebur128: digitale Stille = −70 LUFS
+        lufs = None
     ok = lufs is not None and LUFS_OK[0] <= lufs <= LUFS_OK[1]
     checks.append({"id": "lautheit", "icon": "🔊", "name": "Lautstärke", "ok": ok,
                    "text": "kein Ton gefunden" if lufs is None else f"{lufs:.1f} LUFS – " +
@@ -62,7 +64,9 @@ def evaluate(m: dict, expected: float) -> list[dict]:
     ok = peak is None or peak <= PEAK_MAX
     checks.append({"id": "spitzen", "icon": "📈", "name": "Keine Übersteuerung", "ok": ok,
                    "text": "kein Ton" if peak is None else f"lauteste Stelle {peak:.1f} dB" + ("" if ok else " – kann krächzen")})
-    holes = [(a, b) for a, b in m["blacks"] if a > 1.2 and b < d - 2.0]
+    def edge_fade(a, b):                             # gewollte Blende am Anfang (≤ 2 s) oder Ende (≤ 3 s)
+        return (a <= 1.2 and b <= 2.0) or (b >= d - 0.3 and b - a <= 3.0)
+    holes = [(a, b) for a, b in m["blacks"] if not edge_fade(a, b)]
     checks.append({"id": "schwarz", "icon": "🌑", "name": "Keine schwarzen Löcher", "ok": not holes,
                    "text": "Bild durchgehend da" if not holes else
                    "schwarz bei " + ", ".join(f"{_t(a)}–{_t(b)}" for a, b in holes[:4])})
@@ -87,6 +91,8 @@ def get_check(pid: str):
 def run_check(pid: str, req: CheckRequest):
     from . import app as appmod
     project = appmod.get_project(pid)
+    if _jobs.get(pid, {}).get("running"):
+        raise HTTPException(409, "Das Video wird gerade noch gemacht – danach prüfen.")
     files = list_exports(projekt=pid)
     if not files:
         raise HTTPException(400, "Es gibt noch kein Video – zuerst ⚡ Schnell-Video oder 💎 HD-Video machen.")

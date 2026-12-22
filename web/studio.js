@@ -1315,7 +1315,12 @@
           h('span', { text: `🧹 ${files.length} Videos gespeichert – ${files.length - 3} ältere brauchen ${mb.toFixed(0)} MB.` }),
           h('button', { class: 'big-btn ghost small', onclick: async () => {
             if (!confirm(`Die ${files.length - 3} älteren Videos löschen? Die neuesten 3 bleiben.`)) return;
-            try { const r = await api('POST', `/api/projects/${ST.pid}/exports/aufraeumen`, { behalten: 3 }); notify(`🧹 ${r.geloescht} Videos gelöscht, ${r.frei_mb} MB frei`); renderMain(); }
+            releaseVideos(list);
+            try {
+              const r = await api('POST', `/api/projects/${ST.pid}/exports/aufraeumen`, { behalten: 3 });
+              notify(`🧹 ${r.geloescht} Videos gelöscht, ${r.frei_mb} MB frei` + (r.offen ? ` · ${r.offen} gerade offen, bleiben noch` : ''));
+              renderMain();
+            }
             catch (e) { notify(e.message, true); }
           } }, '🧹 Aufräumen')));
       }
@@ -1325,8 +1330,9 @@
             h('div', { style: 'flex:1;font-weight:800', text: f.name }),
             h('span', { class: 'dim', text: `${(f.size / 1048576).toFixed(1)} MB · ${ago(f.time)}` }),
             h('a', { class: 'big-btn ghost small', href: f.url, download: f.name, style: 'text-decoration:none' }, '⬇'),
-            h('button', { class: 'big-btn ghost small', title: 'Video löschen', onclick: async () => {
+            h('button', { class: 'big-btn ghost small', title: 'Video löschen', onclick: async (ev) => {
               if (!confirm(`Video „${f.name}“ löschen?`)) return;
+              releaseVideos(ev.target.closest('.card'));
               try { await api('DELETE', `/api/exports/${encodeURIComponent(f.name)}`); notify('🗑 Video gelöscht'); renderMain(); }
               catch (e) { notify(e.message, true); }
             } }, '🗑')),
@@ -1402,6 +1408,11 @@
   showView(localStorage.getItem('sw.view') === 'editor' ? 'editor' : 'studio');
   setInterval(() => ST.data && renderFeed(), 30000);   // „vor x min“ aktuell halten
 
+  // Windows kann keine Datei löschen, die der Player gerade streamt → Player vorher loslassen
+  function releaseVideos(root) {
+    for (const v of (root || document).querySelectorAll('video')) { v.pause(); v.removeAttribute('src'); v.load(); }
+  }
+
   // ---------- Willkommen-Tour (beim ersten Start, danach über ❓)
   function showTour() {
     let dlg = document.getElementById('dlgTour');
@@ -1419,6 +1430,7 @@
         h('p', { class: 'tour-tip', text: '⏪ Etwas kaputt gemacht? In jeder Station holt „Früher“ die alte Version zurück.' }),
         h('div', { class: 'oc-buttons' },
           h('button', { class: 'big-btn gold', onclick: () => { localStorage.setItem('sw.tour', '1'); dlg.close(); } }, "Los geht's! 🎮")));
+      dlg.addEventListener('close', () => localStorage.setItem('sw.tour', '1'));   // auch Esc merkt sich das
       document.body.append(dlg);
     }
     if (!dlg.open) dlg.showModal();

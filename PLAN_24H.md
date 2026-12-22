@@ -39,8 +39,8 @@ Regeln:
 - [x] 24. Zweiter Film als Gesamttest (Englisch + deutsche Untertitel), komplett durch Agenten-Team + Ein-Klick
 - [x] 25. Videos aufräumen: 🗑 je Video, 🧹 „ältere löschen“ (neueste 3 bleiben, mit Rückfrage)
 - [x] 26. Willkommen-Tour für Kinder (3 Bild-Schritte beim ersten Start, ❓ öffnet sie wieder)
-- [ ] 27. Zweite unabhängige Prüfung (Review) aller Änderungen seit 667ce6e – Funde beheben
-- [ ] 28. Dritter Film auf Farsi als Gesamttest der dritten Sprache (Stimmen, Schrift, Untertitel, Film-Check)
+- [x] 27. Zweite unabhängige Prüfung (Review) aller Änderungen seit 667ce6e – Funde beheben
+- [x] 28. Dritter Film auf Farsi als Gesamttest der dritten Sprache (Stimmen, Schrift, Untertitel, Film-Check)
 
 ## Protokoll
 
@@ -159,3 +159,14 @@ Regeln:
   sonst klare Meldung „gerade geöffnet“ – der Eintrag bleibt, Aufräumen versucht es später wieder, der Film läuft weiter.
   Film 2 mit Komponisten-Stimmung je Szene + Pocket-Stimme neu: `Zweiter KI-Film_2026-12-22_18-26-02_hd.mp4` (30 s, 5/5).
   Tests 33/33 (neu: geoeffnete_datei_loeschen).
+- 18:44 **Zweite unabhängige Prüfung** (Punkt 27): 8 echte Funde, alle behoben + Tests:
+  Video löschen während es läuft → jetzt klare Meldung statt Absturz (Player wird vorher losgelassen; Löschen „alles oder
+  nichts“, auch Vorschau-Dateien); 🧹 meldet nur wirklich gelöschte Videos („2 gerade offen“); Videos gehören über eine
+  Projekt-Liste sicher zum richtigen Projekt (zwei Projekte mit gleichem Namen mischen sich nicht mehr); Film-Check findet
+  jetzt auch einen ganz schwarzen Film / langes Schwarz am Ende, prüft nicht während ein Video noch entsteht, Stille =
+  „kein Ton gefunden“; Stille wird nicht +15 dB hochgedreht; Willkommen-Tour merkt sich auch Schließen mit Esc.
+- 18:44 **Dritter Film auf Farsi** (Punkt 28) „Nilu und der kleine Stern“ (Projekt 77dff1fddf, Yalda-Nacht, frei erfunden):
+  Team schrieb alles, 12 persische Zeilen, 3 Farsi-Stimmen (Amir/Gyro/Ganji mit Tonhöhe), deutsche Untertitel,
+  Prüfungen 8–9. Ein-Klick HD: `Dritter KI-Film _Farsi__2026-12-22_18-43-09_hd.mp4` (65 s, Film-Check 5/5).
+  Dabei gesehen + behoben: auf Platzhalter-Tafeln lag der Filmtitel über dem Tafeltext → Titel jetzt in der freien
+  Fläche darunter. Tests 33/33.
