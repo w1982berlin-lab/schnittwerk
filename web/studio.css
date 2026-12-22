@@ -268,3 +268,4 @@ dialog.time-dialog { width: min(780px, 94vw); }
 .fc-row.ok { border-color: #9dff5c55; }
 .fc-row.bad { border-color: #ffd23d99; background: #2a2418; }
 .fc-mark, .fc-icon { font-size: 20px; text-align: center; }
+.clean-tip { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; }

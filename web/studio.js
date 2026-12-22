@@ -1309,12 +1309,27 @@
         list.append(h('div', { class: 'empty-big' }, h('span', { class: 'e-icon', text: '🎞️' }), 'Noch kein Video gemacht.'));
         return;
       }
+      if (files.length > 3) {
+        const mb = files.slice(3).reduce((a, f) => a + f.size, 0) / 1048576;
+        list.append(h('div', { class: 'tip clean-tip' },
+          h('span', { text: `🧹 ${files.length} Videos gespeichert – ${files.length - 3} ältere brauchen ${mb.toFixed(0)} MB.` }),
+          h('button', { class: 'big-btn ghost small', onclick: async () => {
+            if (!confirm(`Die ${files.length - 3} älteren Videos löschen? Die neuesten 3 bleiben.`)) return;
+            try { const r = await api('POST', `/api/projects/${ST.pid}/exports/aufraeumen`, { behalten: 3 }); notify(`🧹 ${r.geloescht} Videos gelöscht, ${r.frei_mb} MB frei`); renderMain(); }
+            catch (e) { notify(e.message, true); }
+          } }, '🧹 Aufräumen')));
+      }
       for (const f of files.slice(0, 6)) {
         list.append(h('div', { class: 'card' },
           h('div', { class: 'card-head' }, h('span', { class: 'num', text: '🎬' }),
             h('div', { style: 'flex:1;font-weight:800', text: f.name }),
             h('span', { class: 'dim', text: `${(f.size / 1048576).toFixed(1)} MB · ${ago(f.time)}` }),
-            h('a', { class: 'big-btn ghost small', href: f.url, download: f.name, style: 'text-decoration:none' }, '⬇')),
+            h('a', { class: 'big-btn ghost small', href: f.url, download: f.name, style: 'text-decoration:none' }, '⬇'),
+            h('button', { class: 'big-btn ghost small', title: 'Video löschen', onclick: async () => {
+              if (!confirm(`Video „${f.name}“ löschen?`)) return;
+              try { await api('DELETE', `/api/exports/${encodeURIComponent(f.name)}`); notify('🗑 Video gelöscht'); renderMain(); }
+              catch (e) { notify(e.message, true); }
+            } }, '🗑')),
           h('video', { src: f.url, controls: true, preload: 'metadata', style: 'width:100%;max-height:360px;border-radius:12px;background:#000' })));
       }
     }).catch((e) => notify(e.message, true));

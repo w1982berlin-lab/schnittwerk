@@ -486,6 +486,45 @@ def list_exports(projekt: str | None = None):
             for p in files]
 
 
+def _export_file(name: str) -> Path:
+    path = (EXPORT_DIR / name).resolve()
+    if path.parent != EXPORT_DIR.resolve() or not path.is_file() or path.suffix.lower() != ".mp4":
+        raise HTTPException(404, "Video nicht gefunden")
+    return path
+
+
+@router.delete("/api/exports/{name}")
+def delete_export(name: str):
+    if _running_any():
+        raise HTTPException(409, "Gerade wird ein Video gemacht – bitte kurz warten.")
+    path = _export_file(name)
+    size = path.stat().st_size
+    path.unlink()
+    return {"ok": True, "frei_mb": round(size / 1048576, 1)}
+
+
+class CleanRequest(BaseModel):
+    behalten: int = 3
+
+
+@router.post("/api/projects/{pid}/exports/aufraeumen")
+def clean_exports(pid: str, req: CleanRequest):
+    """Alte Videos dieses Projekts löschen, die neuesten `behalten` bleiben."""
+    if _running_any():
+        raise HTTPException(409, "Gerade wird ein Video gemacht – bitte kurz warten.")
+    keep = max(1, int(req.behalten))
+    old = list_exports(projekt=pid)[keep:]
+    freed = 0
+    for f in old:
+        try:
+            p = _export_file(f["name"])
+            freed += p.stat().st_size
+            p.unlink()
+        except (HTTPException, OSError):
+            pass
+    return {"ok": True, "geloescht": len(old), "frei_mb": round(freed / 1048576, 1)}
+
+
 @router.get("/exports/{name}")
 def serve_export(name: str):
     path = (EXPORT_DIR / name).resolve()

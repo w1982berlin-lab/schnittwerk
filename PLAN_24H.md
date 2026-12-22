@@ -36,6 +36,8 @@ Regeln:
 - [x] 21. Zeitmaschine ⏪: frühere Versionen je Bereich zurückholen (letzte 15, Zurückholen selbst umkehrbar)
 - [x] 22. Code-Review der neuen Module (Review-Agent) – 9 Funde, alle behoben
 - [x] 23. Film-Check 🎯: fertiges Video prüfen (Länge, Lautheit, Spitzen, schwarze/stille Löcher), automatisch im Ein-Klick
+- [x] 24. Zweiter Film als Gesamttest (Englisch + deutsche Untertitel), komplett durch Agenten-Team + Ein-Klick
+- [x] 25. Videos aufräumen: 🗑 je Video, 🧹 „ältere löschen“ (neueste 3 bleiben, mit Rückfrage)
 
 ## Protokoll
 
@@ -138,3 +140,10 @@ Regeln:
   Außerdem war der Film zu leise (−22 LUFS): jetzt **feste Lautheits-Anpassung** auf ≈ −16 LUFS (messen →
   eine Verstärkung → Limiter), dynamisches loudnorm verworfen, weil es die Musik am Ende um 9 dB „pumpte“.
   Echter Film: Film-Check 5/5 (98,5 s, −17,2 LUFS, keine Löcher). README neu (Ablauf-Grafik, Funktionen). Tests 31/31.
+- 18:03 **Zweiter Film „Wren and the Windless Day“** (Projekt 252c0702ca, frei erfunden): Agenten-Team schrieb Idee,
+  Figuren (Wren 7 J., Roboter Pocket), 2 Orte, Look, Drehbuch (3 Szenen, 12 englische Zeilen), Storyboard (10
+  Einstellungen, 66 s), Untertitel de/en/fa; Prüfer 9/9/9/9 (Drehbuch erst 7 → überarbeitet). Ein-Klick-HD lief
+  **beim ersten Versuch durch**: englische Stimmen automatisch, Kinderstimme +4, 73 s, Film-Check 5/5.
+  Gefunden: Schluss + Abspann bekamen „spannende“ Musik → Abspann-Regel (nach spannend → fröhlich, nach traurig →
+  ruhig) + Komponist setzt Sz.3 auf „magisch“. Film 1 final: `Erster KI-Film_2026-12-22_17-37-09_hd.mp4` (5/5).
+  Neu: Videos löschen/aufräumen (Pfad-Schutz, nur .mp4, nicht während eines Exports). Tests 32/32.

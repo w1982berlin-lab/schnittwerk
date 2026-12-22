@@ -10,6 +10,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import os
 import time
 import traceback
 import urllib.error
@@ -506,6 +507,27 @@ def film_check():
         assert call("GET", f"/api/projects/{pid}/filmcheck")["datei"] == path.name
     finally:
         path.unlink(missing_ok=True)
+
+
+@test
+def videos_loeschen_und_aufraeumen():
+    """🗑 einzelnes Video und 🧹 alte Videos löschen – nur eigene .mp4 im exports-Ordner."""
+    import shutil as _sh
+    pid = CTX["pid"]
+    src = CTX["export"]
+    copies = []
+    for i in range(3):
+        dst = src.with_name(src.stem + f"_kopie{i}.mp4")
+        _sh.copyfile(src, dst)
+        os.utime(dst, (time.time() - 100 * (i + 1),) * 2)           # älter als das Original
+        copies.append(dst)
+    from urllib.parse import quote as _q
+    call("DELETE", f"/api/exports/{_q(copies[2].name)}")
+    assert not copies[2].exists()
+    call("DELETE", "/api/exports/..%2Fserver%2Fapp.py", expect=404)
+    call("DELETE", "/api/exports/nicht_da.mp4", expect=404)
+    r = call("POST", f"/api/projects/{pid}/exports/aufraeumen", {"behalten": 1})
+    assert r["geloescht"] == 2 and src.exists() and not any(c.exists() for c in copies), r
 
 
 @test

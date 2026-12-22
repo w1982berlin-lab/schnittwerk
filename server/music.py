@@ -287,8 +287,10 @@ def _credits_plan(data: dict, times: list[dict], chosen: dict) -> list[dict]:
         return []
     last = times[-1]["id"]
     by_id = {s["id"]: s for s in data.get("drehbuch", {}).get("szenen", [])}
+    last_mood = chosen.get(last) if chosen.get(last) in MOODS else guess_mood(by_id.get(last, {}))
+    # Abspann löst die Geschichte auf: nach Spannung fröhlich, nach Traurigkeit ruhig, sonst wie die letzte Szene
     mood = chosen.get("abspann") if chosen.get("abspann") in MOODS else (
-        chosen.get(last) if chosen.get(last) in MOODS else guess_mood(by_id.get(last, {})))
+        {"spannend": "froehlich", "traurig": "ruhig"}.get(last_mood, last_mood))
     return [{"id": "abspann", "start": ab["start"], "dauer": ab["dauer"], "stimmung": mood, "atmo": "keine"}]
 
 
