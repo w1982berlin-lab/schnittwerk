@@ -308,8 +308,8 @@
     const title = ST.data.idee?.titel || S?.project?.name || 'Dein Film';
     const next = nextStation();
     const TEAM = ['idee', 'drehbuch', 'figuren', 'orte', 'look', 'storyboard', 'stimmen', 'musik', 'untertitel'];
-    const teamOpen = TEAM.some((id) => status(id) !== 'fertig' && !(ST.data.aufgaben || []).some(
-      (t) => t.dept === id && (t.status === 'offen' || t.status === 'arbeit')));
+    const busy = (ST.data.aufgaben || []).some((t) => t.status === 'offen' || t.status === 'arbeit');
+    const teamOpen = !busy && TEAM.some((id) => status(id) === 'offen' || status(id) === 'arbeit');   // „Bitte anschauen!“ = schon erledigt
     wrap.append(h('div', { class: 'hero' },
       h('h1', null, `🎬 ${title}`, h('small', { text: 'Dein Filmstudio – klick auf eine Station!' })),
       next && h('button', { class: 'big-btn', onclick: () => go('station', next.id) }, `▶ Weiter: ${next.icon} ${next.name}`),
@@ -323,6 +323,8 @@
         title: 'Stimmen verteilen, Dialoge aufnehmen, schneiden und das Video rendern – alles auf einmal',
         onclick: () => oneClick('vorschau'),
       }, '🚀 Ein-Klick-Film!')));
+    const tb = teamBar();
+    if (tb) wrap.append(tb);
 
     for (const ch of [1, 2, 3, 4]) {
       const stations = h('div', { class: 'stations' });
@@ -896,6 +898,25 @@
   }
 
   // ---------- Ganzes Team, los!
+  // Fortschritt der letzten „Ganzes Team“-Runde: eine Station nach der anderen wird grün
+  function teamBar() {
+    const tasks = (ST.data.aufgaben || []).filter((t) => t.gruppe);
+    if (!tasks.length) return null;
+    const last = tasks.reduce((a, b) => (b.created > a.created ? b : a)).gruppe;
+    const group = tasks.filter((t) => t.gruppe === last).sort((a, b) => a.created - b.created);
+    const done = group.filter((t) => t.status === 'fertig').length;
+    const left = group.filter((t) => t.status === 'offen' || t.status === 'arbeit');
+    if (!left.length) return null;                                  // Runde vorbei → Leiste weg
+    const now = group.find((t) => t.status === 'arbeit') || left[0];
+    const d = dept(now.dept);
+    return h('div', { class: 'team-bar' },
+      h('div', { class: 'team-bar-head' },
+        h('b', { text: `🤖 Team arbeitet: ${done} von ${group.length} fertig` }),
+        h('span', { class: 'dim', text: `${now.status === 'arbeit' ? 'gerade' : 'als Nächstes'}: ${d.icon} ${d.name} (${d.agent})` })),
+      h('div', { class: 'team-dots' }, ...group.map((t) => h('span', {
+        class: 'team-dot ' + t.status, title: `${dept(t.dept).name}: ${t.status}`, text: dept(t.dept).icon }))));
+  }
+
   function teamDialog() {
     document.getElementById('dlgTeam')?.remove();
     const fresh = !(ST.data.idee?.titel || '').trim();

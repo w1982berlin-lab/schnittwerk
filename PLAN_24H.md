@@ -42,6 +42,7 @@ Regeln:
 - [x] 27. Zweite unabhängige Prüfung (Review) aller Änderungen seit 667ce6e – Funde beheben
 - [x] 28. Dritter Film auf Farsi als Gesamttest der dritten Sprache (Stimmen, Schrift, Untertitel, Film-Check)
 - [x] 29. Prozess verkürzen: „🤖 Ganzes Team, los!“ – ein Knopf gibt allen offenen Stationen gleichzeitig einen Auftrag
+- [x] 30. Gesamttest „Ganzes Team, los!“ mit echtem Agenten-Team + Fortschrittsleiste auf der Karte
 
 ## Protokoll
 
@@ -176,3 +177,12 @@ Regeln:
   übersprungen), Wunsch/Sprachen/Länge stehen bei neuem Film direkt in der Idee. Wächter meldet die Aufträge in
   Film-Reihenfolge; Agenten-Anleitung ergänzt. Im Browser geprüft (Knopf, Dialog, alle Stationen „Team arbeitet …“,
   keine JS-Fehler). Tests 34/34 (neu: ganzes_team_los).
+- 19:04 **Gesamttest „Ganzes Team, los!“** (Punkt 30): Wunsch „Ein kleiner Roboter möchte tanzen lernen, aber seine Gelenke
+  quietschen“ (de+en, 60 s) → Team erledigte alle 9 Aufträge der Reihe nach → **„Bolti quietscht im Takt“** (Projekt
+  08dbff4c4b, frei erfunden; Prüfungen 8–9, Drehbuch nach Prüfer-Hinweis von 7 auf 9 verbessert). Ein-Klick HD:
+  `Vierter KI-Film_2026-12-22_19-02-44_hd.mp4` (63 s, Film-Check 5/5).
+  Neu: **Fortschrittsleiste** auf der Karte („🤖 Team arbeitet: 3 von 9 fertig“, Stations-Symbole leuchten/pulsieren/
+  werden grün). Aus dem Team-Bericht verbessert: Stationen leuchten erst, wenn ihr Agent den Auftrag übernimmt (nicht
+  alle auf einmal); Knopf versteckt, solange eine Runde läuft; „Bitte anschauen!“-Stationen werden nicht neu vergeben;
+  Anleitung ergänzt (Autor legt ids fest, keine Einzel-Geräusche → im Dialog hörbar machen, Abspann-Musik,
+  Storyboard-Dialog-Format, Mensch schließt ab, Nachbessern ohne Auftrag). Tests 34/34.

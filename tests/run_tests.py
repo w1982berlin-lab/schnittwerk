@@ -418,15 +418,19 @@ def ganzes_team_los():
         assert len({t["gruppe"] for t in r["auftraege"]}) == 1 and "Drache" in r["auftraege"][0]["text"]
         st = call("GET", f"/api/projects/{pid}/studio")
         assert st["idee"]["idee"] == "Ein Drache hat Angst vor Feuer" and st["idee"]["sprachen"] == ["fa", "de"]
-        assert st["idee"]["laenge_sek"] == 90 and st["depts"]["drehbuch"]["status"] == "arbeit"
+        assert st["idee"]["laenge_sek"] == 90 and st["depts"]["drehbuch"]["status"] == "offen"   # wartet in der Reihe
         opened = [t for t in call("GET", "/api/tasks/open") if t["project"] == pid]
         assert [t["dept"] for t in opened] == depts                    # Reihenfolge bleibt für den Wächter
+        call("PATCH", f"/api/projects/{pid}/tasks/{r['auftraege'][1]['id']}", {"status": "arbeit", "by": "Autor"})
+        assert call("GET", f"/api/projects/{pid}/studio")["depts"]["drehbuch"]["status"] == "arbeit"     # übernommen → leuchtet
         call("POST", f"/api/projects/{pid}/tasks/team", {"by": "Test"}, expect=400)   # alles schon in Arbeit
         for t in r["auftraege"][1:]:                                    # Station fertig → kein neuer Auftrag dafür
             call("PATCH", f"/api/projects/{pid}/tasks/{t['id']}", {"status": "abgebrochen", "by": "Test"})
         call("POST", f"/api/projects/{pid}/studio/drehbuch/status", {"status": "fertig", "by": "Test"})
+        call("POST", f"/api/projects/{pid}/studio/figuren/status", {"status": "pruefen", "by": "Test"})
         r2 = call("POST", f"/api/projects/{pid}/tasks/team", {"by": "Test"})
-        assert "drehbuch" not in [t["dept"] for t in r2["auftraege"]] and "idee" not in [t["dept"] for t in r2["auftraege"]]
+        d2 = [t["dept"] for t in r2["auftraege"]]
+        assert "drehbuch" not in d2 and "idee" not in d2 and "figuren" not in d2 and "orte" in d2, d2   # fertig/anschauen → übersprungen
     finally:
         call("DELETE", f"/api/projects/{pid}")
 

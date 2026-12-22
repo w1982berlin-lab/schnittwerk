@@ -381,18 +381,17 @@ def create_team_tasks(pid: str, req: TeamTask):
         extra = " · ".join(x for x in (f"Sprachen: {', '.join(langs)}" if langs else "",
                                         f"Länge: {req.laenge_sek} s" if req.laenge_sek else "") if x)
         for i, dept_id in enumerate(TEAM_DEPTS, 1):
-            if data["depts"][dept_id]["status"] == "fertig" or dept_id in busy:
+            if data["depts"][dept_id]["status"] in ("fertig", "pruefen") or dept_id in busy:   # erledigt / wartet auf Blick
                 continue
             dept = next(d for d in DEPARTMENTS if d["id"] == dept_id)
             text = f"Ganzes Team ({i}/{len(TEAM_DEPTS)}): " + (wish or "Mach den Film fertig!") + (f" · {extra}" if extra else "")
             task = {"id": uuid.uuid4().hex[:8], "dept": dept_id, "text": text, "by": req.by, "agent": dept["agent"],
                     "status": "offen", "result": "", "gruppe": group, "created": time.time() + i * 0.001,
                     "updated": time.time()}
-            data["aufgaben"].append(task)
-            _set_status(data, dept_id, "arbeit", dept["agent"])
+            data["aufgaben"].append(task)            # Station leuchtet erst, wenn ihr Agent den Auftrag übernimmt
             created.append(task)
         if not created:
-            raise HTTPException(400, "Alle Stationen sind schon fertig oder in Arbeit 🎉")
+            raise HTTPException(400, "Alle Stationen sind schon fertig, in Arbeit oder warten auf deinen Blick 🎉")
         _log(data, req.by, "idee", f"🤖 Ganzes Team, los! {len(created)} Aufträge" + (f": „{wish[:80]}“" if wish else ""))
         _save(pid, data)
     return {"gruppe": group, "auftraege": created}
@@ -420,6 +419,8 @@ def update_task(pid: str, tid: str, req: TaskUpdate):
                 _set_status(data, task["dept"], "pruefen", who)
             _log(data, who, task["dept"], "Auftrag erledigt – bitte prüfen 👀" + (f" ({req.result})" if req.result else ""))
         elif req.status == "arbeit":
+            if data["depts"][task["dept"]]["status"] != "fertig":
+                _set_status(data, task["dept"], "arbeit", who)
             _log(data, who, task["dept"], "hat den Auftrag übernommen ⚙️")
         elif req.status == "abgebrochen":
             _log(data, who, task["dept"], "Auftrag abgebrochen")

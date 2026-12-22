@@ -37,7 +37,14 @@ Drückt ein Mensch „<Rolle>, mach das!“ (und optional einen Wunsch), entsteh
 „Ganzes Team (n/9): <Wunsch>“). Dann **in Film-Reihenfolge** arbeiten: idee → drehbuch → figuren → orte → look →
 storyboard → stimmen → musik → untertitel – jede Station braucht die vorige. Bei einem neuen Film stehen Wunsch,
 `sprachen` und `laenge_sek` schon in **idee** – nicht überschreiben, sondern darauf aufbauen. Jeden Auftrag einzeln
-übernehmen und abschließen, damit der Mensch auf der Karte sieht, wie eine Station nach der anderen fertig wird.
+übernehmen und abschließen, damit der Mensch auf der Karte sieht, wie eine Station nach der anderen fertig wird
+(eine Station leuchtet erst, wenn du ihren Auftrag mit `arbeit` übernimmst).
+- Der **Autor legt die ids fest**: `figur_id`s und `ort_id`s im Drehbuch (z. B. `fig_mira`, `ort_dach`). Casting und
+  Szenenbild übernehmen **genau diese ids** in `figuren`/`orte` (nichts umbenennen).
+- **Abschließen tut der Mensch**: nach `fertig` steht die Station auf „Bitte anschauen!“, der Mensch drückt „✅ Passt!“.
+  Auch eine bestandene `pruefung` schließt keine Station – sie ist nur der Rat des Prüfers.
+- **Nachbesserung nach einer Prüfung** (Auftrag schon fertig): einfach `lesen` → `schreiben` mit `--notiz`, was du
+  verbessert hast, und kurz `melden` – der Mensch sieht es im Live-Feed. Vorhandene ids unverändert lassen.
 
 ## Rollen (immer genau diesen Namen bei `--von` benutzen)
 
@@ -69,6 +76,8 @@ Erlaubte Werte in Klammern **exakt** so verwenden (die Oberfläche zeigt sie als
 
 **storyboard** (Liste, in Filmreihenfolge)
 `{id, szene_id, einstellung (Totale|Halbtotale|Nah|Groß|Detail), winkel (Augenhöhe|Von oben|Von unten|Über die Schulter), bewegung (Steht still|Schwenk|Fahrt|Zoom|Handkamera), beschreibung, dialog, dauer (Sekunden, Zahl), bild_prompt, bild}`
+- `dialog` = freier Text, was in dieser Einstellung gesagt wird, Form „Name: Text“ (mehrere mit ` / ` trennen) – nur
+  zur Orientierung; gesprochen wird immer aus dem Drehbuch.
 
 **stimmen** (Objekt) – Aufgabe der Sprecher-Regie
 `besetzung: { <figur-id>: {voice, speed, pitch, voice_de, voice_en, voice_fa} }`, `zeilen` (nur vom Server, nicht selbst schreiben)
@@ -77,8 +86,11 @@ Erlaubte Werte in Klammern **exakt** so verwenden (die Oberfläche zeigt sie als
 - Aufnehmen: `POST /api/projects/<id>/studio/stimmen/render` (oder in der Oberfläche „Alle Dialoge aufnehmen“)
 
 **musik** (Objekt) – Aufgabe des Komponisten
-`szenen: { <szenen-id>: (froehlich|ruhig|traurig|spannend|magisch|keine) }, atmo: { <szenen-id>: (regen|wind|stadt|keine) }, lautstaerke (0.25|0.45|0.7), version (Zahl), aus (true/false)`
+`szenen: { <szenen-id>: (froehlich|ruhig|traurig|spannend|magisch|keine), "abspann": (…dieselben Werte) }, atmo: { <szenen-id>: (regen|wind|stadt|keine) }, lautstaerke (0.25|0.45|0.7), version (Zahl), aus (true/false)`
 - Stimmung je Szene nach der Geschichte wählen (Wendepunkt, Ende!). `version` erhöhen = andere Melodie.
+  `abspann` = Musik unter dem Abspann (fehlt sie, löst die Musik der letzten Szene freundlich auf).
+- **Es gibt keine Einzel-Geräusche** (Quietschen, Klingeln, Knall), nur die Hintergrund-Atmo regen/wind/stadt. Ist ein
+  Geräusch wichtig für die Geschichte, muss man es **hören oder verstehen**: eine Figur sagt es („Huch, was quietscht da?“).
 - Komponieren: `POST /api/projects/<id>/studio/musik/komponieren` mit `{"by":"Komponist"}` (braucht vorher einen Rohschnitt).
 - Felder `datei`, `media_id`, `geplant`, `eigene` setzt der Server.
 

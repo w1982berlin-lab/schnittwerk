@@ -290,3 +290,13 @@ dialog.tour { width: min(820px, 94vw); text-align: center; }
 .team-label { font-weight: 800; margin: 12px 0 6px; }
 .team-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .team-chip { font-size: 16px; padding: 10px 14px; }
+.team-bar { border: 2px solid var(--pink); border-radius: 16px; padding: 12px 16px; margin: -6px 0 18px;
+  background: linear-gradient(90deg, #ff3df21a, #1ff4ff12); box-shadow: 0 0 18px #ff3df233; }
+.team-bar-head { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; font-size: 17px; }
+.team-dots { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.team-dot { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 22px;
+  background: #1a1c3d; border: 2px solid #34387a; opacity: .55; }
+.team-dot.arbeit { opacity: 1; border-color: var(--accent); box-shadow: 0 0 12px #1ff4ff88; animation: teamPulse 1.2s ease-in-out infinite; }
+.team-dot.fertig { opacity: 1; border-color: var(--lime); background: #2bff8822; }
+.team-dot.abgebrochen { opacity: .35; border-style: dashed; }
+@keyframes teamPulse { 50% { transform: scale(1.08); } }
