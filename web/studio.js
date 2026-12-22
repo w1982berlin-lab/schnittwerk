@@ -1031,6 +1031,7 @@
   const MOODS = [['froehlich', '😊 Fröhlich'], ['ruhig', '😌 Ruhig'], ['traurig', '😢 Traurig'],
     ['spannend', '😱 Spannend'], ['magisch', '✨ Magisch'], ['keine', '🔇 Still']];
   const VOLUMES = [[0.25, '🔈 Leise'], [0.45, '🔉 Mittel'], [0.7, '🔊 Laut']];
+  const ATMOS = [['regen', '🌧️ Regen'], ['wind', '💨 Wind'], ['stadt', '🏙️ Stadt'], ['keine', '🤫 Nichts']];
 
   function chipRow(list, current, onPick) {
     const row = h('div', { class: 'chips' });
@@ -1098,12 +1099,17 @@
 
     const chosen = (md.szenen ||= {});
     const planned = md.geplant || {};
+    const atmo = (md.atmo ||= {});
+    const atmoPlanned = md.atmo_geplant || {};
     scenes.forEach((sc, i) => {
       wrap.append(h('div', { class: 'card' },
         h('div', { class: 'card-head' }, h('span', { class: 'num', text: String(i + 1) }),
           h('div', { style: 'flex:1' }, h('div', { style: 'font-weight:800;font-size:18px', text: sc.titel || `Szene ${i + 1}` }),
             h('div', { class: 'dim', text: (sc.handlung || '').slice(0, 140) + ((sc.handlung || '').length > 140 ? ' …' : '') }))),
-        chipRow(MOODS, chosen[sc.id] || planned[sc.id] || '', (v) => { chosen[sc.id] = v; save('musik'); })));
+        h('div', { class: 'f' }, h('span', { text: '🎵 Musik' }),
+          chipRow(MOODS, chosen[sc.id] || planned[sc.id] || '', (v) => { chosen[sc.id] = v; save('musik'); })),
+        h('div', { class: 'f' }, h('span', { text: '🔊 Geräusche' }),
+          chipRow(ATMOS, atmo[sc.id] || atmoPlanned[sc.id] || '', (v) => { atmo[sc.id] = v; save('musik'); }))));
     });
     return wrap;
   }

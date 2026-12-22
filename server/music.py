@@ -26,7 +26,7 @@ from . import studio
 ROOT = Path(__file__).resolve().parent.parent
 MUSIC_CACHE = ROOT / "cache" / "musik"
 SR = 44100
-VERSION = "m1"
+VERSION = "m2"
 
 router = APIRouter()
 
@@ -63,6 +63,60 @@ def guess_mood(scene: dict) -> str:
         if n > best_n:
             best, best_n = mood, n
     return best
+
+
+# Geräusche / Atmo je Szene (offline aus gefiltertem Rauschen)
+ATMOS = {"regen": "Regen", "wind": "Wind", "stadt": "Stadt", "keine": "Keine"}
+ATMO_WORDS = [("regen", ("regen", "regnet", "tropfen", "nass", "pfütze")),
+              ("wind", ("wind", "sturm", "böe", "weht")),
+              ("stadt", ("straße", "stadt", "verkehr", "auto", "markt", "bahnhof"))]
+
+
+def guess_atmo(scene: dict) -> str:
+    text = f"{scene.get('titel', '')} {scene.get('handlung', '')}".lower()
+    for kind, words in ATMO_WORDS:
+        if any(w in text for w in words):
+            return kind
+    return "keine"
+
+
+def _colored_noise(n: int, rng: np.random.Generator, slope: float, lo: float, hi: float) -> np.ndarray:
+    """Rauschen mit Spektrum 1/f^slope, nur zwischen lo und hi Hz (per FFT geformt)."""
+    m = 1 << max(1, (n - 1).bit_length())              # Zweierpotenz → schnelle FFT
+    spec = np.fft.rfft(rng.standard_normal(m))
+    f = np.fft.rfftfreq(m, 1 / SR)
+    shape = np.where((f >= lo) & (f <= hi), 1.0 / np.maximum(f, 1.0) ** (slope / 2), 0.0)
+    out = np.fft.irfft(spec * shape, m)[:n]
+    return out / (np.max(np.abs(out)) or 1.0)
+
+
+def _slow_lfo(n: int, rng: np.random.Generator, speed: float) -> np.ndarray:
+    t = np.arange(n) / SR
+    lfo = sum(np.sin(2 * np.pi * speed * k * t + rng.uniform(0, 6.28)) / k for k in (1, 2.3, 3.7))
+    return (lfo - lfo.min()) / ((lfo.max() - lfo.min()) or 1.0)
+
+
+def atmo_scene(kind: str, seconds: float, seed: int) -> np.ndarray:
+    n = max(1, int(seconds * SR))
+    if kind not in ATMOS or kind == "keine":
+        return np.zeros((n, 2))
+    rng = np.random.default_rng(seed)
+    chans = []
+    for _ in range(2):                                   # zwei unabhängige Kanäle = breiter Raum
+        if kind == "regen":
+            x = 0.7 * _colored_noise(n, rng, 0.6, 400, 9000)
+            drops = np.zeros(n)                          # einzelne Tropfen
+            for pos in rng.integers(0, n, int(seconds * 18)):
+                ln = min(int(0.03 * SR), n - pos)
+                t = np.arange(ln) / SR
+                drops[pos:pos + ln] += np.sin(2 * np.pi * rng.uniform(1800, 4500) * t) * np.exp(-t * 160) * rng.uniform(0.1, 0.4)
+            x = x + drops
+        elif kind == "wind":
+            x = _colored_noise(n, rng, 1.6, 60, 900) * (0.25 + 0.75 * _slow_lfo(n, rng, 0.07))
+        else:                                            # stadt: tiefes Rauschen + leises Brummen
+            x = 0.8 * _colored_noise(n, rng, 1.2, 40, 350) + 0.2 * _colored_noise(n, rng, 0.8, 300, 2500) * _slow_lfo(n, rng, 0.05)
+        chans.append(x)
+    return np.stack(chans, axis=1) / 1.2
 
 
 def _hz(midi: float) -> float:
@@ -175,6 +229,8 @@ def compose_film(scenes: list[dict], seed: int, fade: float = 1.5) -> np.ndarray
         a = max(0, int(s["start"] * SR) - (xf if i else 0))
         b = min(len(out), int((s["start"] + s["dauer"]) * SR) + (xf if i < len(scenes) - 1 else 0))
         part = compose_scene(s["stimmung"], (b - a) / SR, seed + i * 7919)[: b - a]
+        if s.get("atmo", "keine") != "keine":           # Geräusche leise unter die Musik
+            part = part + 0.22 * atmo_scene(s["atmo"], (b - a) / SR, seed + i * 104729)[: len(part)]
         env = np.ones(len(part))
         if i and xf:
             env[:xf] = np.sin(np.linspace(0, np.pi / 2, min(xf, len(part)))) ** 2 if len(part) >= xf else env[:xf]
@@ -215,8 +271,11 @@ def _scene_plan(data: dict) -> list[dict]:
         raise HTTPException(400, "Zuerst den Film schneiden (Rohschnitt) – dann weiß der Komponist, wie lang die Szenen sind.")
     by_id = {s["id"]: s for s in data.get("drehbuch", {}).get("szenen", [])}
     chosen = data.get("musik", {}).get("szenen", {})
+    atmo = data.get("musik", {}).get("atmo", {})
     return [{"id": t["id"], "start": t["start"], "dauer": t["dauer"],
-             "stimmung": chosen.get(t["id"]) or guess_mood(by_id.get(t["id"], {}))} for t in times]
+             "stimmung": chosen.get(t["id"]) if chosen.get(t["id"]) in MOODS else guess_mood(by_id.get(t["id"], {})),
+             "atmo": atmo.get(t["id"]) if atmo.get(t["id"]) in ATMOS else guess_atmo(by_id.get(t["id"], {}))}
+            for t in times]
 
 
 def _place_on_a2(appmod, pid: str, media: dict, volume: float, duration: float) -> None:
@@ -261,7 +320,8 @@ def compose(pid: str, by: str = "Komponist") -> dict:
         d = studio.load(pid)
         d["schnitt"] = {**d.get("schnitt", {}), "medien": cache}
         d["musik"] = {**d.get("musik", {}), "datei": f"/media/{media['file']}", "media_id": media["id"],
-                      "geplant": {s["id"]: s["stimmung"] for s in scenes}}
+                      "geplant": {s["id"]: s["stimmung"] for s in scenes},
+                      "atmo_geplant": {s["id"]: s["atmo"] for s in scenes}}
         studio._set_status(d, "musik", "pruefen", by)
         studio._log(d, by, "musik", f"Filmmusik komponiert 🎵 ({names})")
         studio._save(pid, d)

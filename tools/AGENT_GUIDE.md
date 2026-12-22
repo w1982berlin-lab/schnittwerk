@@ -61,7 +61,7 @@ Erlaubte Werte in Klammern **exakt** so verwenden (die Oberfläche zeigt sie als
 - Aufnehmen: `POST /api/projects/<id>/studio/stimmen/render` (oder in der Oberfläche „Alle Dialoge aufnehmen“)
 
 **musik** (Objekt) – Aufgabe des Komponisten
-`szenen: { <szenen-id>: (froehlich|ruhig|traurig|spannend|magisch|keine) }, lautstaerke (0.25|0.45|0.7), version (Zahl), aus (true/false)`
+`szenen: { <szenen-id>: (froehlich|ruhig|traurig|spannend|magisch|keine) }, atmo: { <szenen-id>: (regen|wind|stadt|keine) }, lautstaerke (0.25|0.45|0.7), version (Zahl), aus (true/false)`
 - Stimmung je Szene nach der Geschichte wählen (Wendepunkt, Ende!). `version` erhöhen = andere Melodie.
 - Komponieren: `POST /api/projects/<id>/studio/musik/komponieren` mit `{"by":"Komponist"}` (braucht vorher einen Rohschnitt).
 - Felder `datei`, `media_id`, `geplant`, `eigene` setzt der Server.

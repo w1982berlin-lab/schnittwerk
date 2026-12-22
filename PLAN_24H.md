@@ -26,7 +26,7 @@ Regeln:
 - [x] 12. Kinder-Test der Oberfläche: jede Station mit Screenshot prüfen, Texte vereinfachen
 
 - [x] 13. Animation: Kamerabewegung aus dem Storyboard auf Standbildern (Vorschau = Export)
-- [ ] 14. Geräusche/Atmo je Szene (Regen, Wind, Stadt) offline erzeugen
+- [x] 14. Geräusche/Atmo je Szene (Regen, Wind, Stadt) offline erzeugen
 
 ## Protokoll
 
@@ -80,4 +80,7 @@ Regeln:
   Rohschnitt übernimmt sie aus dem Storyboard („Schwenk“, „Fahrt“, „Handkamera“ …), im Editor je Bild umschaltbar,
   Vorschau und Export rechnen mit denselben Formeln. Eigenschaften-Feld lief rechts über → behoben. Tests 24/24.
 - 14:55 **Animation-Station** auf der Karte freigeschaltet: Bewegung je Bild wählen (Ruhig/Zoom/Fahrt/Schwenk/Wackeln),
-  „Neu schneiden“, „Im Schnitt ansehen“. Jetzt sind 13 von 14 Stationen fertig.
+  „Neu schneiden“, „Im Schnitt ansehen“. Jetzt sind alle 14 Stationen benutzbar.
+- 15:05 **Geräusche je Szene** (Regen 🌧️, Wind 💨, Stadt 🏙️, Nichts): offline aus gefiltertem Rauschen erzeugt,
+  leise unter die Musik gemischt. Das Team rät aus dem Drehbuch („verregneter Morgen“ → Regen), Mensch kann je Szene
+  umschalten. Echter Film neu vertont: Sz.1 Regen, Lautstärke je Szene gleichmäßig, kein Übersteuern. Tests 24/24.

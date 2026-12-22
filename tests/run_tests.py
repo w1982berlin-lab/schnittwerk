@@ -205,9 +205,11 @@ def musik_komponieren():
     pid = CTX["pid"]
     st = call("GET", f"/api/projects/{pid}/studio")
     assert [s["id"] for s in st["schnitt"]["szenen"]] == ["sz1", "sz2"]
-    call("PUT", f"/api/projects/{pid}/studio/musik", {"data": {"szenen": {"sz2": "magisch"}, "lautstaerke": 0.3}, "by": "Komponist"})
+    call("PUT", f"/api/projects/{pid}/studio/musik", {"data": {"szenen": {"sz2": "magisch"}, "atmo": {"sz1": "regen"}, "lautstaerke": 0.3}, "by": "Komponist"})
     r = call("POST", f"/api/projects/{pid}/studio/musik/komponieren", {"by": "Komponist"})
     moods = {s["id"]: s["stimmung"] for s in r["szenen"]}
+    atmos = {s["id"]: s["atmo"] for s in r["szenen"]}
+    assert atmos["sz1"] == "regen" and all(v in ("regen", "wind", "stadt", "keine") for v in atmos.values()), atmos
     assert moods["sz2"] == "magisch" and moods["sz1"] in ("froehlich", "ruhig", "traurig", "spannend", "magisch")
     p = call("GET", f"/api/projects/{pid}")
     a2 = [t for t in p["tracks"] if t["kind"] == "audio"][1]["clips"]
