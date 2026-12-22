@@ -346,6 +346,58 @@ def create_task(pid: str, req: NewTask):
     return task
 
 
+TEAM_DEPTS = ["idee", "drehbuch", "figuren", "orte", "look", "storyboard", "stimmen", "musik", "untertitel"]
+
+
+class TeamTask(BaseModel):
+    text: str = ""
+    sprachen: list[str] = []
+    laenge_sek: int | None = None
+    by: str = "Mensch"
+
+
+@router.post("/projects/{pid}/tasks/team")
+def create_team_tasks(pid: str, req: TeamTask):
+    """„Ganzes Team, los!“: jede noch nicht fertige Planungs-Station bekommt einen Auftrag (in Film-Reihenfolge).
+    Bei einem neuen Film landen Wunsch, Sprachen und Länge gleich in der Idee."""
+    wish = req.text.strip()[:600]
+    langs = [x for x in dict.fromkeys(req.sprachen) if x in ("de", "en", "fa")]
+    if req.laenge_sek is not None and req.laenge_sek not in (30, 60, 90, 120, 180):
+        raise HTTPException(400, "Länge: 30, 60, 90, 120 oder 180 Sekunden")
+    group = uuid.uuid4().hex[:6]
+    created = []
+    with _lock:
+        data = load(pid)
+        idee = data.get("idee") or {}
+        if not (idee.get("titel") or "").strip():          # neuer Film → Wünsche direkt in die Idee
+            if wish and not (idee.get("idee") or "").strip():
+                idee["idee"] = wish
+            if langs:
+                idee["sprachen"] = langs
+            if req.laenge_sek:
+                idee["laenge_sek"] = req.laenge_sek
+            data["idee"] = idee
+        busy = {t["dept"] for t in data["aufgaben"] if t["status"] in ("offen", "arbeit")}
+        extra = " · ".join(x for x in (f"Sprachen: {', '.join(langs)}" if langs else "",
+                                        f"Länge: {req.laenge_sek} s" if req.laenge_sek else "") if x)
+        for i, dept_id in enumerate(TEAM_DEPTS, 1):
+            if data["depts"][dept_id]["status"] == "fertig" or dept_id in busy:
+                continue
+            dept = next(d for d in DEPARTMENTS if d["id"] == dept_id)
+            text = f"Ganzes Team ({i}/{len(TEAM_DEPTS)}): " + (wish or "Mach den Film fertig!") + (f" · {extra}" if extra else "")
+            task = {"id": uuid.uuid4().hex[:8], "dept": dept_id, "text": text, "by": req.by, "agent": dept["agent"],
+                    "status": "offen", "result": "", "gruppe": group, "created": time.time() + i * 0.001,
+                    "updated": time.time()}
+            data["aufgaben"].append(task)
+            _set_status(data, dept_id, "arbeit", dept["agent"])
+            created.append(task)
+        if not created:
+            raise HTTPException(400, "Alle Stationen sind schon fertig oder in Arbeit 🎉")
+        _log(data, req.by, "idee", f"🤖 Ganzes Team, los! {len(created)} Aufträge" + (f": „{wish[:80]}“" if wish else ""))
+        _save(pid, data)
+    return {"gruppe": group, "auftraege": created}
+
+
 class TaskUpdate(BaseModel):
     status: str
     result: str = ""

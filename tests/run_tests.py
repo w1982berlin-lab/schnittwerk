@@ -405,6 +405,33 @@ def geoeffnete_datei_loeschen():
 
 
 @test
+def ganzes_team_los():
+    """Ein Knopf: jede nicht fertige Planungs-Station bekommt einen Auftrag; Wünsche landen in der Idee."""
+    p = call("POST", "/api/projects", {"name": "TEST Team", "format": "16:9"})
+    pid = p["id"]
+    try:
+        call("POST", f"/api/projects/{pid}/tasks/team", {"text": "x", "laenge_sek": 45}, expect=400)
+        r = call("POST", f"/api/projects/{pid}/tasks/team",
+                 {"text": "Ein Drache hat Angst vor Feuer", "sprachen": ["fa", "de", "xx"], "laenge_sek": 90, "by": "Test"})
+        depts = [t["dept"] for t in r["auftraege"]]
+        assert depts == ["idee", "drehbuch", "figuren", "orte", "look", "storyboard", "stimmen", "musik", "untertitel"], depts
+        assert len({t["gruppe"] for t in r["auftraege"]}) == 1 and "Drache" in r["auftraege"][0]["text"]
+        st = call("GET", f"/api/projects/{pid}/studio")
+        assert st["idee"]["idee"] == "Ein Drache hat Angst vor Feuer" and st["idee"]["sprachen"] == ["fa", "de"]
+        assert st["idee"]["laenge_sek"] == 90 and st["depts"]["drehbuch"]["status"] == "arbeit"
+        opened = [t for t in call("GET", "/api/tasks/open") if t["project"] == pid]
+        assert [t["dept"] for t in opened] == depts                    # Reihenfolge bleibt für den Wächter
+        call("POST", f"/api/projects/{pid}/tasks/team", {"by": "Test"}, expect=400)   # alles schon in Arbeit
+        for t in r["auftraege"][1:]:                                    # Station fertig → kein neuer Auftrag dafür
+            call("PATCH", f"/api/projects/{pid}/tasks/{t['id']}", {"status": "abgebrochen", "by": "Test"})
+        call("POST", f"/api/projects/{pid}/studio/drehbuch/status", {"status": "fertig", "by": "Test"})
+        r2 = call("POST", f"/api/projects/{pid}/tasks/team", {"by": "Test"})
+        assert "drehbuch" not in [t["dept"] for t in r2["auftraege"]] and "idee" not in [t["dept"] for t in r2["auftraege"]]
+    finally:
+        call("DELETE", f"/api/projects/{pid}")
+
+
+@test
 def zeitmaschine():
     """Jede Änderung merkt sich den alten Stand; Zurückholen klappt und ist selbst wieder rückgängig machbar."""
     pid = CTX["pid"]

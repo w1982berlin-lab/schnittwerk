@@ -282,3 +282,11 @@ dialog.tour { width: min(820px, 94vw); text-align: center; }
   background: var(--accent); color: #04121a; font-weight: 900; line-height: 30px; box-shadow: 0 0 12px var(--accent); }
 .tour-tip { margin: 12px 0 16px; color: var(--accent-2); font-weight: 700; }
 @media (max-width: 820px) { .tour-steps { grid-template-columns: 1fr; } }
+
+/* Ganzes Team, los! */
+.team-dialog { max-width: 640px; }
+.team-wish { width: 100%; min-height: 96px; border-radius: 14px; padding: 12px; font-size: 17px; background: #0b0c22;
+  color: var(--text); border: 2px solid var(--pink); resize: vertical; box-sizing: border-box; margin: 6px 0 4px; }
+.team-label { font-weight: 800; margin: 12px 0 6px; }
+.team-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.team-chip { font-size: 16px; padding: 10px 14px; }

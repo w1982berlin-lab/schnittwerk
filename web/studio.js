@@ -307,15 +307,17 @@
     const wrap = h('div');
     const title = ST.data.idee?.titel || S?.project?.name || 'Dein Film';
     const next = nextStation();
-    const allEmpty = ST.depts.every((d) => status(d.id) === 'offen');
+    const TEAM = ['idee', 'drehbuch', 'figuren', 'orte', 'look', 'storyboard', 'stimmen', 'musik', 'untertitel'];
+    const teamOpen = TEAM.some((id) => status(id) !== 'fertig' && !(ST.data.aufgaben || []).some(
+      (t) => t.dept === id && (t.status === 'offen' || t.status === 'arbeit')));
     wrap.append(h('div', { class: 'hero' },
       h('h1', null, `🎬 ${title}`, h('small', { text: 'Dein Filmstudio – klick auf eine Station!' })),
       next && h('button', { class: 'big-btn', onclick: () => go('station', next.id) }, `▶ Weiter: ${next.icon} ${next.name}`),
-      allEmpty && h('button', {
+      teamOpen && h('button', {
         class: 'big-btn pink',
-        title: 'Das KI-Team plant den ganzen Film: Idee, Drehbuch, Figuren, Orte, Look und Storyboard',
-        onclick: () => giveTask('idee', 'Ganzen Film planen: Idee, Drehbuch, Figuren, Orte, Look und Storyboard'),
-      }, '🤖 KI-Team: Plant mir einen Film!'),
+        title: 'Alle Stationen, die noch nicht fertig sind, bekommen auf einmal einen Auftrag',
+        onclick: teamDialog,
+      }, '🤖 Ganzes Team, los!'),
       (ST.data.drehbuch?.szenen || []).length > 0 && h('button', {
         class: 'big-btn gold',
         title: 'Stimmen verteilen, Dialoge aufnehmen, schneiden und das Video rendern – alles auf einmal',
@@ -891,6 +893,49 @@
           } }, '↩️ Zurückholen')));
       }
     } catch (err) { notify(err.message, true); }
+  }
+
+  // ---------- Ganzes Team, los!
+  function teamDialog() {
+    document.getElementById('dlgTeam')?.remove();
+    const fresh = !(ST.data.idee?.titel || '').trim();
+    const langs = new Set(ST.data.idee?.sprachen?.length ? ST.data.idee.sprachen : ['de']);
+    let len = ST.data.idee?.laenge_sek || 60;
+    const chip = (label, on, click) => { const b = h('button', { class: 'mchip team-chip' + (on ? ' on' : ''), onclick: click }, label); return b; };
+    const langRow = h('div', { class: 'team-row' }, ...[['de', '🇩🇪 Deutsch'], ['en', '🇬🇧 Englisch'], ['fa', '🇮🇷 Farsi']].map(([k, l]) =>
+      chip(l, langs.has(k), (ev) => {
+        if (langs.has(k) && langs.size > 1) langs.delete(k); else langs.add(k);
+        ev.target.classList.toggle('on', langs.has(k));
+      })));
+    const lenRow = h('div', { class: 'team-row' }, ...[30, 60, 90, 120, 180].map((s) =>
+      chip(s < 60 ? `${s} s` : `${s / 60} min`.replace('1.5', '1½'), s === len, (ev) => {
+        len = s; lenRow.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === ev.target));
+      })));
+    const wish = h('textarea', { class: 'team-wish', dir: 'auto', maxlength: 600,
+      placeholder: fresh ? 'Worum geht es? z. B. „Ein kleiner Drache hat Angst vor Feuer …“ (oder leer lassen – das Team erfindet etwas)'
+                         : 'Hast du einen Wunsch fürs Team? (Du kannst es auch leer lassen)' });
+    const dlg = h('dialog', { id: 'dlgTeam', class: 'oneclick team-dialog' },
+      h('h2', { text: '🤖 Ganzes Team, los!' }),
+      h('p', { class: 'dim', text: 'Alle Stationen, die noch nicht fertig sind, fangen gleichzeitig an. Du kannst danach alles anschauen und ändern.' }),
+      wish,
+      fresh && h('div', { class: 'team-label', text: '🗣️ Sprachen' }), fresh && langRow,
+      fresh && h('div', { class: 'team-label', text: '⏱️ Wie lang?' }), fresh && lenRow,
+      h('div', { class: 'oc-buttons' },
+        h('button', { class: 'big-btn gold', onclick: async (ev) => {
+          ev.target.disabled = true;
+          try {
+            const body = { text: wish.value, by: 'Mensch' };
+            if (fresh) Object.assign(body, { sprachen: [...langs], laenge_sek: len });
+            const r = await api('POST', `/api/projects/${ST.pid}/tasks/team`, body);
+            dlg.close();
+            await reload(); renderAll();
+            notify(`🤖 ${r.auftraege.length} Aufträge ans Team geschickt – schau zu, wie es arbeitet!`);
+          } catch (e) { notify(e.message, true); ev.target.disabled = false; }
+        } }, '🚀 Los!'),
+        h('button', { class: 'big-btn ghost small', onclick: () => dlg.close() }, '✖')));
+    document.body.append(dlg);
+    dlg.showModal();
+    wish.focus();
   }
 
   // ---------- Ein-Klick-Film

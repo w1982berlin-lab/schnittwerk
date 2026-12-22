@@ -41,6 +41,7 @@ Regeln:
 - [x] 26. Willkommen-Tour für Kinder (3 Bild-Schritte beim ersten Start, ❓ öffnet sie wieder)
 - [x] 27. Zweite unabhängige Prüfung (Review) aller Änderungen seit 667ce6e – Funde beheben
 - [x] 28. Dritter Film auf Farsi als Gesamttest der dritten Sprache (Stimmen, Schrift, Untertitel, Film-Check)
+- [x] 29. Prozess verkürzen: „🤖 Ganzes Team, los!“ – ein Knopf gibt allen offenen Stationen gleichzeitig einen Auftrag
 
 ## Protokoll
 
@@ -170,3 +171,8 @@ Regeln:
   Prüfungen 8–9. Ein-Klick HD: `Dritter KI-Film _Farsi__2026-12-22_18-43-09_hd.mp4` (65 s, Film-Check 5/5).
   Dabei gesehen + behoben: auf Platzhalter-Tafeln lag der Filmtitel über dem Tafeltext → Titel jetzt in der freien
   Fläche darunter. Tests 33/33.
+- 18:49 **„🤖 Ganzes Team, los!“** (Punkt 29): ein Knopf auf der Karte → großes Wunschfeld („Worum geht es?“), Sprachen
+  und Länge als Knöpfe → alle 9 Planungs-Stationen bekommen gleichzeitig ihren Auftrag (fertige/laufende werden
+  übersprungen), Wunsch/Sprachen/Länge stehen bei neuem Film direkt in der Idee. Wächter meldet die Aufträge in
+  Film-Reihenfolge; Agenten-Anleitung ergänzt. Im Browser geprüft (Knopf, Dialog, alle Stationen „Team arbeitet …“,
+  keine JS-Fehler). Tests 34/34 (neu: ganzes_team_los).

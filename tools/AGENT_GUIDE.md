@@ -33,6 +33,12 @@ Drückt ein Mensch „<Rolle>, mach das!“ (und optional einen Wunsch), entsteh
 3. Abschließen: `auftrag <projekt> <id> fertig --von <Rolle> --ergebnis "ein Satz, was du gemacht hast"`
    (Abteilung geht auf „Bitte anschauen!“). Geht es nicht: `… abgebrochen --ergebnis "warum"`.
 
+**„Ganzes Team, los!“** erzeugt mehrere Aufträge auf einmal (gleiche `gruppe`, Text beginnt mit
+„Ganzes Team (n/9): <Wunsch>“). Dann **in Film-Reihenfolge** arbeiten: idee → drehbuch → figuren → orte → look →
+storyboard → stimmen → musik → untertitel – jede Station braucht die vorige. Bei einem neuen Film stehen Wunsch,
+`sprachen` und `laenge_sek` schon in **idee** – nicht überschreiben, sondern darauf aufbauen. Jeden Auftrag einzeln
+übernehmen und abschließen, damit der Mensch auf der Karte sieht, wie eine Station nach der anderen fertig wird.
+
 ## Rollen (immer genau diesen Namen bei `--von` benutzen)
 
 Regisseur, Produzentin, Autor, Dramaturg, Casting, Szenenbild, Art-Direktorin, Kamera,
