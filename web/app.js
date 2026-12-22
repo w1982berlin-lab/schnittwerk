@@ -249,6 +249,16 @@ function motionAt(clip, index, sec) {
   }
 }
 
+/** Ab-/Aufblende (0..1) – gleiche Regeln wie der Export (server/export.py fade_times). */
+function fadeAt(clip, sec) {
+  const half = clip.dur / 2;
+  const fi = clamp(+clip.fade_in || 0, 0, half), fo = clamp(+clip.fade_out || 0, 0, half);
+  let a = 1;
+  if (fi > 0) a = Math.min(a, sec / fi);
+  if (fo > 0) a = Math.min(a, (clip.dur - sec) / fo);
+  return clamp(a, 0, 1);
+}
+
 function uploadFile(file, onProgress) {
   return new Promise((resolve, reject) => {
     const fd = new FormData();
@@ -437,6 +447,12 @@ function renderClip(c) {
     wave.style.right = 'auto';
     if (kind === 'audio') wave.style.height = '80%';
     div.append(wave);
+  }
+  if (kind === 'image' || kind === 'video') {        // Ab-/Aufblende als dunkler Keil sichtbar machen
+    const half = c.dur / 2;
+    const fi = clamp(+c.fade_in || 0, 0, half), fo = clamp(+c.fade_out || 0, 0, half);
+    if (fi > 0) { const f = el('div', 'fade in'); f.style.width = fi * S.pps + 'px'; div.append(f); }
+    if (fo > 0) { const f = el('div', 'fade out'); f.style.width = fo * S.pps + 'px'; div.append(f); }
   }
   const label = kind === 'text' ? `T  ${c.text || ''}` : kind === 'missing' ? '⚠ Medium fehlt' : m.name;
   div.append(el('span', 'clabel', esc(label)));
@@ -731,6 +747,11 @@ function renderProps() {
     html += `<div class="field">Bewegung<div class="motion-chips">${Object.entries(MOTION_NAMES).map(([k, v]) =>
       `<button type="button" class="mchip${cur === k ? ' on' : ''}" data-m="${k}">${v}</button>`).join('')}</div></div>`;
   }
+  if (kind === 'image' || kind === 'video') {
+    html += `<div class="field">Übergang<div class="motion-chips">
+      <button type="button" class="mchip${+c.fade_in > 0 ? ' on' : ''}" data-f="fade_in">🌅 Einblenden</button>
+      <button type="button" class="mchip${+c.fade_out > 0 ? ' on' : ''}" data-f="fade_out">🌙 Ausblenden</button></div></div>`;
+  }
   if (m) {
     html += `<div class="empty" style="margin-top:12px">Original: ${m.width ? m.width + '×' + m.height + ' · ' : ''}${m.duration ? fmtTime(m.duration) : 'Standbild'}</div>`;
   }
@@ -752,10 +773,17 @@ function renderProps() {
   bind('propX', (i) => { c.style.x = +i.value; });
   bind('propY', (i) => { c.style.y = +i.value; });
   bind('propBox', (i) => { c.style.box = i.checked; });
-  box.querySelectorAll('.mchip').forEach((btn) => btn.addEventListener('click', () => {
+  box.querySelectorAll('.mchip[data-m]').forEach((btn) => btn.addEventListener('click', () => {
     c.motion = btn.dataset.m;
     if (propsSnap && propsSnap !== snapshot()) { pushUndo(propsSnap); propsSnap = snapshot(); }
-    box.querySelectorAll('.mchip').forEach((x) => x.classList.toggle('on', x === btn));
+    box.querySelectorAll('.mchip[data-m]').forEach((x) => x.classList.toggle('on', x === btn));
+    liveUpdate();
+  }));
+  box.querySelectorAll('.mchip[data-f]').forEach((btn) => btn.addEventListener('click', () => {
+    const k = btn.dataset.f;
+    if (+c[k] > 0) delete c[k]; else c[k] = 0.6;
+    if (propsSnap && propsSnap !== snapshot()) { pushUndo(propsSnap); propsSnap = snapshot(); }
+    btn.classList.toggle('on', +c[k] > 0);
     liveUpdate();
   }));
 }
@@ -881,6 +909,9 @@ function syncPreview(force = false) {
       const showImg = !track.hidden && kind === 'image';
       L.video.classList.toggle('on', showVideo);
       L.img.classList.toggle('on', showImg);
+      const fade = clip ? fadeAt(clip, t - clip.start).toFixed(3) : '1';
+      L.video.style.opacity = showVideo ? fade : '';
+      L.img.style.opacity = showImg ? fade : '';
       if (showVideo) syncMediaElement(L.video, clip, track, force);
       else stopElement(L.video);
       if (showImg) {

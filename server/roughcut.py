@@ -56,6 +56,9 @@ def _wrap_desc(text: str, w: int, h: int, s: float) -> tuple[list[str], int, int
     return lines, fs, ls
 
 
+FADE = 0.4                                             # Sekunden Ab-/Aufblende zwischen Szenen
+
+
 def _motion_for(shot: dict, n: int) -> str:
     """Kamerabewegung aus dem Storyboard → Bewegung des Standbilds (Abteilung Animation)."""
     b = (shot.get("bewegung") or "").lower()
@@ -262,6 +265,7 @@ def rough_cut(pid: str, req: RoughCutRequest):
             scene_len = max(planned, voice_len, 2.0)
             factor = scene_len / planned if planned else 1
             st = t
+            first_clip = len(v_clips)
             for ni, shot in enumerate(my_shots, 1):
                 dur = _num(shot.get("dauer")) * factor
                 media = shot_image(shot)
@@ -272,6 +276,9 @@ def rough_cut(pid: str, req: RoughCutRequest):
                 v_clips.append({"id": uuid.uuid4().hex[:8], "mediaId": media["id"], "start": round(st, 3),
                                 "in": 0, "dur": round(dur, 3), "volume": 1, "motion": _motion_for(shot, ni)})
                 st += dur
+            if len(v_clips) > first_clip:              # Szenenwechsel: kurz ab- und wieder aufblenden
+                v_clips[first_clip]["fade_in"] = 1.0 if si == 1 else FADE
+                v_clips[-1]["fade_out"] = 1.5 if si == len(scenes) else FADE
             scene_times.append({"id": sc["id"], "start": round(t, 3), "dauer": round(scene_len, 3)})
             t += scene_len
             log(f"Szene {si}/{len(scenes)} geschnitten ✓")

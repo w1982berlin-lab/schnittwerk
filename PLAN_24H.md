@@ -27,6 +27,9 @@ Regeln:
 
 - [x] 13. Animation: Kamerabewegung aus dem Storyboard auf Standbildern (Vorschau = Export)
 - [x] 14. Geräusche/Atmo je Szene (Regen, Wind, Stadt) offline erzeugen
+- [x] 15. Übergänge: Ab-/Aufblenden zwischen Szenen (Rohschnitt automatisch, Editor-Knöpfe, Vorschau = Export)
+- [ ] 16. Titel am Anfang + Abspann (Figuren, Stimmen, Team) automatisch im Rohschnitt
+- [ ] 17. Cutterin-Feinschliff: Tonende je Einstellung prüfen (Zeile darf nicht über Bildwechsel abgeschnitten werden)
 
 ## Protokoll
 
@@ -84,3 +87,9 @@ Regeln:
 - 15:05 **Geräusche je Szene** (Regen 🌧️, Wind 💨, Stadt 🏙️, Nichts): offline aus gefiltertem Rauschen erzeugt,
   leise unter die Musik gemischt. Das Team rät aus dem Drehbuch („verregneter Morgen“ → Regen), Mensch kann je Szene
   umschalten. Echter Film neu vertont: Sz.1 Regen, Lautstärke je Szene gleichmäßig, kein Übersteuern. Tests 24/24.
+- 15:05 Echter Film neu vertont + HD-Ein-Klick (56 s dank Zwischenspeicher). Prüfer-Agent: `orte` 8/10 ✓, `stimmen` 8/10 ✓,
+  Strickjacke überall „olivgrau“ (Storyboard sh_21 + 8 Bild-Prompts), Drehbuch-Widerspruch (Klarsichthülle) behoben.
+  Agenten-Anleitung: Ein-Klick-Feld heißt `quality` (eigener Fehler beim Aufruf → dokumentiert).
+- 15:10 **Übergänge**: Rohschnitt blendet Szenen ab/auf (Anfang 1,0 s, Szenenwechsel 0,4 s, Ende 1,5 s),
+  Editor-Knöpfe 🌅 Einblenden / 🌙 Ausblenden, dunkler Keil in der Zeitleiste, Vorschau rechnet wie Export
+  (geprüft: 0,15 s vor Szenenende 37,5 % – FFmpeg-Werte identisch). Neuer Test → 25/25.

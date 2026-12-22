@@ -157,6 +157,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
   position: absolute; top: 4px; bottom: 4px; border-radius: 5px; overflow: hidden; cursor: grab;
   border: 1px solid #ffffff22; user-select: none; display: flex; align-items: flex-start;
 }
+.clip .fade { position: absolute; top: 0; bottom: 0; pointer-events: none; z-index: 1; }
+.clip .fade.in { left: 0; background: linear-gradient(to right, #000d, transparent); }
+.clip .fade.out { right: 0; background: linear-gradient(to left, #000d, transparent); }
 .clip.video { background: var(--video); }
 .clip.image { background: #4e6fa8; }
 .clip.audio { background: var(--audio); }

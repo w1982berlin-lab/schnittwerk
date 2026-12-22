@@ -74,6 +74,14 @@ Erlaubte Werte in Klammern **exakt** so verwenden (die Oberfläche zeigt sie als
 - Farsi in persischer Schrift, natürlich gesprochen (nicht Wort für Wort); Englisch natürlich, kindgerecht.
 - `im_film` = welche Sprache im Film eingeblendet wird; `original` = jede Zeile in ihrer gesprochenen Sprache.
 
+**Zeitleiste (Clips)** – der Rohschnitt setzt je Bild `motion` (zoom_in|zoom_out|push|still|pan_lr|pan_rl|shake)
+und an Szenengrenzen `fade_in` / `fade_out` (Sekunden, höchstens halbe Cliplänge; Filmanfang 1.0, Filmende 1.5,
+Szenenwechsel 0.4). Untere Spur blendet nach Schwarz, obere Spuren werden durchsichtig.
+
+**Ein-Klick-Film** – kein Bereich, sondern ein Ablauf: `POST /api/projects/<id>/studio/ein-klick` mit
+`{"quality": "vorschau"|"hd", "by": "<Name>"}` (Feld heißt `quality`, nicht `qualitaet`!) macht nacheinander
+Besetzung → Stimmen → Rohschnitt → Musik → Video. Fortschritt: `GET` auf dieselbe Adresse (`running`, `steps`, `file`).
+
 **qualitaet** – kein eigener Bereich: der Prüfer gibt je Abteilung eine `pruefung` ab (1–10, Notizen, bestanden ab 8).
 
 - `id`s: kurze Kleinbuchstaben-Kennungen, z. B. `fig_mira`, `ort_dach`, `sz1`, `sz1_z3`, `sh_01`.

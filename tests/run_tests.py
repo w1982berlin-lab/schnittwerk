@@ -345,6 +345,29 @@ def kamerabewegungen():
 
 
 @test
+def uebergaenge_zwischen_szenen():
+    """Rohschnitt blendet Szenen ab/auf; Export zeigt am Anfang Schwarz, danach Bild."""
+    from server import export as ex, ffmpeg_tools as ff
+    assert ex.fade_times({"dur": 2, "fade_in": 5, "fade_out": "x"}) == (1.0, 0.0)   # höchstens halbe Länge, Unsinn → 0
+    assert ex._fade_filter({"dur": 2}, 60, 30, False) == ""
+    assert ":alpha=1" in ex._fade_filter({"dur": 2, "fade_out": 0.5}, 60, 30, True)
+    pid = CTX["pid"]
+    v1 = next(t for t in call("GET", f"/api/projects/{pid}")["tracks"] if t["id"] == "V1")["clips"]
+    clips = sorted(v1, key=lambda c: c["start"])
+    assert clips[0].get("fade_in") == 1.0 and clips[-1].get("fade_out") == 1.5, (clips[0], clips[-1])
+    assert sum(1 for c in clips if c.get("fade_in")) >= 2          # auch beim Szenenwechsel
+    _, j, path = _export_wait(pid)
+
+    def luma(t):
+        raw = subprocess.run([ff.FFMPEG, "-v", "error", "-ss", f"{t:.2f}", "-i", str(path), "-frames:v", "1",
+                              "-vf", "scale=32:18,format=gray", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+        return sum(raw) / max(1, len(raw))
+    dark, bright = luma(0.0), luma(min(1.6, clips[0]["dur"] * 0.8))
+    path.unlink(missing_ok=True)
+    assert dark < 6 and bright > dark + 10, (dark, bright)
+
+
+@test
 def videos_je_projekt_und_aufraeumen():
     pid = CTX["pid"]
     mine = {f["name"] for f in call("GET", f"/api/exports?projekt={pid}")}

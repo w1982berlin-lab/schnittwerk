@@ -117,6 +117,29 @@ def motion_expr(motion: str, frames: int, fps: int) -> tuple[str, str, str]:
     return table.get(motion, table["zoom_in"])
 
 
+def fade_times(clip: dict) -> tuple[float, float]:
+    """Ein-/Ausblende in Sekunden, jeweils höchstens die halbe Cliplänge."""
+    dur = max(0.0, float(clip.get("dur") or 0))
+    def num(v):
+        try:
+            return min(max(float(v or 0), 0.0), dur / 2)
+        except (TypeError, ValueError):
+            return 0.0
+    return num(clip.get("fade_in")), num(clip.get("fade_out"))
+
+
+def _fade_filter(clip: dict, frames: int, fps: int, alpha: bool) -> str:
+    """Ab-/Aufblende: unterste Spur nach Schwarz, obere Spuren durchsichtig (darunter scheint durch)."""
+    fi, fo = fade_times(clip)
+    a = ":alpha=1" if alpha else ""
+    out = ""
+    if fi > 0:
+        out += f",fade=t=in:st=0:d={fi:.3f}{a}"
+    if fo > 0:
+        out += f",fade=t=out:st={max(0.0, frames / fps - fo):.3f}:d={fo:.3f}{a}"
+    return out
+
+
 def _seg_key(*parts) -> str:
     return hashlib.sha1("|".join(str(p) for p in (SEG_VERSION, *parts)).encode("utf-8")).hexdigest()[:20]
 
@@ -195,6 +218,7 @@ def build_plan(project: dict, media: dict, quality: str, out: Path, workdir: Pat
                 files.append(add_segment(key, ["-f", "lavfi", "-i", f"color=c=black@0.0:s={W}x{H}:r={fps}"],
                                          f"format={pix}", n, alpha))
             frames = f1 - f0
+            fade = _fade_filter(c, frames, fps, alpha)
             fit = (f"scale={W}:{H}:force_original_aspect_ratio=decrease,"
                    f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1")
             if m["kind"] == "image":
@@ -204,13 +228,13 @@ def build_plan(project: dict, media: dict, quality: str, out: Path, workdir: Pat
                 ww, hh = f"(W/{z})", f"(H/{z})"
                 vf = (f"{fit},format=yuv420p,"     # Kamerabewegung per Perspektive direkt in Zielgröße
                       f"perspective=x0='{ox}':y0='{oy}':x1='{ox}+{ww}':y1='{oy}':x2='{ox}':y2='{oy}+{hh}':"
-                      f"x3='{ox}+{ww}':y3='{oy}+{hh}':interpolation=linear:eval=frame:sense=source,format={pix}")
-                key = _seg_key("img", sig, frames, W, H, fps, motion, alpha, q["seg_crf"])
+                      f"x3='{ox}+{ww}':y3='{oy}+{hh}':interpolation=linear:eval=frame:sense=source,format={pix}{fade}")
+                key = _seg_key("img", sig, frames, W, H, fps, motion, alpha, q["seg_crf"], fade)
                 files.append(add_segment(key, ["-loop", "1", "-framerate", str(fps), "-i", str(src)], vf, frames, alpha))
             else:
                 t_in = float(c.get("in", 0))
-                vf = f"{fit},fps={fps},tpad=stop_mode=clone:stop_duration={frames / fps + 1:.3f},format={pix}"
-                key = _seg_key("vid", sig, f"{t_in:.3f}", frames, W, H, fps, alpha, q["seg_crf"])
+                vf = f"{fit},fps={fps},tpad=stop_mode=clone:stop_duration={frames / fps + 1:.3f},format={pix}{fade}"
+                key = _seg_key("vid", sig, f"{t_in:.3f}", frames, W, H, fps, alpha, q["seg_crf"], fade)
                 files.append(add_segment(key, ["-ss", f"{t_in:.3f}", "-i", str(src)], vf, frames, alpha))
                 if m.get("has_audio") and not track.get("muted"):
                     vol = float(c.get("volume", 1))
