@@ -108,6 +108,31 @@ def _as_media(appmod, src: Path, name: str, cache: dict, key: str) -> dict | Non
     return item
 
 
+def prune_generated(appmod, cache: dict, prefixes: tuple[str, ...]) -> int:
+    """Veraltete, automatisch erzeugte Medien (alte Tafeln/Aufnahmen/Musik) entfernen –
+    aber nur, wenn sie in KEINEM Projekt mehr auf der Zeitleiste liegen. Hält die Medienliste sauber."""
+    import json
+    used: set[str] = set()
+    for f in (appmod.ROOT / "projects").glob("*.json"):
+        if f.name.endswith(".studio.json"):
+            continue
+        try:
+            p = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return 0                                   # im Zweifel nichts löschen
+        used |= {c.get("mediaId") for t in p.get("tracks", []) for c in t.get("clips", [])}
+    removed = 0
+    for key, mid in list(cache.items()):
+        if key.startswith(prefixes) and mid not in used:
+            try:
+                appmod.delete_media(mid)
+                removed += 1
+            except HTTPException:
+                pass                                   # schon weg
+            del cache[key]
+    return removed
+
+
 class RoughCutRequest(BaseModel):
     by: str = "Cutterin"
 
@@ -246,6 +271,7 @@ def rough_cut(pid: str, req: RoughCutRequest):
         elif tr["id"] == "T1":
             tr["clips"] = t_clips
     appmod.save_project(pid, project)
+    prune_generated(appmod, cache, ("tafel:", "voice:"))
 
     with studio._lock:
         d = studio.load(pid)

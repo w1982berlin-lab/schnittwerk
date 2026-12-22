@@ -395,7 +395,7 @@
       return wrap;
     }
 
-    wrap.append(actionBar(id, st, id !== 'bilder'));   // Bilder malt (noch) kein Agent – du setzt sie ein
+    wrap.append(actionBar(id, st, !['bilder', 'veroeffentlichen'].includes(id)));   // Bilder malt (noch) kein Agent – du setzt sie ein
     if (info.tip) wrap.append(h('div', { class: 'tip' }, h('span', { text: '💡' }), h('div', null, h('b', { text: 'Tipp: ' }), info.tip)));
 
     const content = {
@@ -1177,11 +1177,12 @@
   function renderPublish() {
     const wrap = h('div');
     wrap.append(h('div', { class: 'action-bar', style: 'justify-content:center' },
+      h('button', { class: 'big-btn pink', title: 'Stimmen, Schnitt, Musik und Video – alles neu in einem Rutsch', onclick: () => oneClick('vorschau') }, '🚀 Ein-Klick-Film'),
       h('button', { class: 'big-btn', onclick: () => startExport('vorschau') }, '⚡ Schnell-Video'),
       h('button', { class: 'big-btn gold', onclick: () => startExport('hd') }, '💎 HD-Video')));
     const list = h('div');
     wrap.append(list);
-    api('GET', '/api/exports').then((files) => {
+    api('GET', `/api/exports?projekt=${encodeURIComponent(ST.pid)}`).then((files) => {
       if (!files.length) {
         list.append(h('div', { class: 'empty-big' }, h('span', { class: 'e-icon', text: '🎞️' }), 'Noch kein Video gemacht.'));
         return;

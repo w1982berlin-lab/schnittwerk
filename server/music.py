@@ -254,10 +254,12 @@ def compose(pid: str, by: str = "Komponist") -> dict:
     volume = float(md.get("lautstaerke", 0.45))
     total = max(s["start"] + s["dauer"] for s in scenes)
     _place_on_a2(appmod, pid, media, volume, total)
+    from .roughcut import prune_generated
+    prune_generated(appmod, cache, ("musik:",))
     names = ", ".join(f"Sz.{i + 1} {MOODS[s['stimmung']]['name']}" for i, s in enumerate(scenes))
     with studio._lock:
         d = studio.load(pid)
-        d["schnitt"] = {**d.get("schnitt", {}), "medien": {**d.get("schnitt", {}).get("medien", {}), **cache}}
+        d["schnitt"] = {**d.get("schnitt", {}), "medien": cache}
         d["musik"] = {**d.get("musik", {}), "datei": f"/media/{media['file']}", "media_id": media["id"],
                       "geplant": {s["id"]: s["stimmung"] for s in scenes}}
         studio._set_status(d, "musik", "pruefen", by)

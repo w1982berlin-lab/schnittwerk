@@ -23,7 +23,7 @@ Regeln:
 - [x] 9. Musik & Geräusche: eigene Musik importieren, automatische Lautstärke-Absenkung unter Dialog (Ducking)
 - [ ] 10. Auftrags-Wächter: Aufträge aus der Oberfläche werden automatisch vom Team erledigt
 - [x] 11. Code-Review aller Module, Fehlerbehandlung, Aufräumen
-- [ ] 12. Kinder-Test der Oberfläche: jede Station mit Screenshot prüfen, Texte vereinfachen
+- [x] 12. Kinder-Test der Oberfläche: jede Station mit Screenshot prüfen, Texte vereinfachen
 
 ## Protokoll
 
@@ -70,3 +70,6 @@ Regeln:
   eigenes Bild/Zeichnung einsetzen → ersetzt im Rohschnitt die Platzhalter-Tafel. Fehler behoben: Bildpfade mit
   Leerzeichen wurden nicht gefunden. Browser zeigte nach Updates alte Oberfläche (Cache) → Server sendet jetzt no-cache.
   Tests 22/22.
+- 15:00 Kinder-Test (Screenshots aller Stationen, Agent brach 2× mit Verbindungsfehler ab → selbst gemacht):
+  Veröffentlichen ohne sinnlosen Agenten-Knopf, dafür 🚀 Ein-Klick-Film; Videoliste nur noch vom aktuellen Projekt;
+  veraltete erzeugte Medien (alte Tafeln/Aufnahmen/Musik) werden automatisch entfernt – Medienliste 128 → 49. Tests 23/23.

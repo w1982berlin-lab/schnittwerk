@@ -390,8 +390,12 @@ def export_status(pid: str):
 
 
 @router.get("/api/exports")
-def list_exports():
+def list_exports(projekt: str | None = None):
     files = sorted(EXPORT_DIR.glob("*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if projekt:                                  # nur Videos dieses Projekts
+        from . import app as appmod
+        prefix = _safe(appmod.get_project(projekt)["name"]) + "_"
+        files = [p for p in files if p.name.startswith(prefix)]
     return [{"name": p.name, "url": f"/exports/{p.name}", "size": p.stat().st_size, "time": p.stat().st_mtime}
             for p in files]
 

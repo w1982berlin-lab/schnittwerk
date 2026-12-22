@@ -325,6 +325,24 @@ def _export_wait(pid, quality="vorschau"):
 
 
 @test
+def videos_je_projekt_und_aufraeumen():
+    pid = CTX["pid"]
+    mine = {f["name"] for f in call("GET", f"/api/exports?projekt={pid}")}
+    assert CTX["export"].name in mine
+    other = call("POST", "/api/projects", {"name": "TEST anderes", "format": "1:1"})
+    assert CTX["export"].name not in {f["name"] for f in call("GET", f"/api/exports?projekt={other['id']}")}
+    call("DELETE", f"/api/projects/{other['id']}")
+    # veraltete erzeugte Medien (z. B. Tafel nach Bildwechsel) werden entfernt, benutzte bleiben
+    st = call("GET", f"/api/projects/{pid}/studio")
+    used = {c["mediaId"] for t in call("GET", f"/api/projects/{pid}")["tracks"] for c in t["clips"]}
+    media_ids = {m["id"] for m in call("GET", "/api/media")}
+    for key, mid in st["schnitt"]["medien"].items():
+        assert mid in media_ids, key
+        if key.startswith(("tafel:", "voice:")):
+            assert mid in used, f"veraltetes Medium nicht aufgeräumt: {key}"
+
+
+@test
 def export_zwischenspeicher():
     """Zweiter Export ohne Änderung: keine Einstellung wird neu gerendert."""
     job, j, path = _export_wait(CTX["pid"])
