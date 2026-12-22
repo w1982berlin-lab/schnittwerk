@@ -93,6 +93,10 @@ macht das Titelbild schöner.
 listet frühere Versionen, `POST …/<bereich>/zurueck {"index": n, "by": "<Name>"}` holt eine zurück. Wenn eine
 Überarbeitung schlechter geworden ist: zurückholen statt neu erfinden.
 
+**Film-Check** – `POST /api/projects/<id>/filmcheck {"by": "Prüfer"}` prüft das neueste Video des Projekts
+(Länge, Lautheit −20…−12 LUFS, Spitzen ≤ −1 dB, keine schwarzen Löcher ≥ 0,5 s, keine Stille ≥ 3 s). Der Prüfer
+nimmt die ⚠️-Punkte in seine Bewertung von `schnitt`/`veroeffentlichen` auf.
+
 **qualitaet** – kein eigener Bereich: der Prüfer gibt je Abteilung eine `pruefung` ab (1–10, Notizen, bestanden ab 8).
 
 - `id`s: kurze Kleinbuchstaben-Kennungen, z. B. `fig_mira`, `ort_dach`, `sz1`, `sz1_z3`, `sh_01`.

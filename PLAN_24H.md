@@ -35,6 +35,7 @@ Regeln:
 - [x] 20. Tablet-Ansicht (1024 px): ruhige Kopfzeile, schmalere Team-Leiste, unter 820 px ohne Team-Leiste
 - [x] 21. Zeitmaschine ⏪: frühere Versionen je Bereich zurückholen (letzte 15, Zurückholen selbst umkehrbar)
 - [x] 22. Code-Review der neuen Module (Review-Agent) – 9 Funde, alle behoben
+- [x] 23. Film-Check 🎯: fertiges Video prüfen (Länge, Lautheit, Spitzen, schwarze/stille Löcher), automatisch im Ein-Klick
 
 ## Protokoll
 
@@ -130,3 +131,10 @@ Regeln:
   8. Geräusche-Raten: „aufregend“ → Regen, „Autor“ → Stadt … → jetzt nur ganze Wortanfänge.
   9. Kurze erste Szene: Titel lief in Szene 2 → Szene 1 mindestens so lang wie der Titel.
   Neue Tests (Sonderzeichen/Farsi, Tipp-Serie, Zeitstempel) → 30/30. Teilen im Browser geprüft.
+- 17:36 **Film-Check 🎯** (Station Qualität + automatisch nach jedem Ein-Klick-Film): misst das fertige MP4 in einem
+  FFmpeg-Durchlauf (~3 s). **Erster Lauf fand einen echten Fehler:** die letzten 19 s des Films waren stumm –
+  die Musik-Absenkung (sidechaincompress) endete mit dem letzten gesprochenen Satz und nahm die Musik mit.
+  Behoben (Dialog mit Stille bis Filmende auffüllen) + Test „Musik läuft nach dem letzten Satz weiter“.
+  Außerdem war der Film zu leise (−22 LUFS): jetzt **feste Lautheits-Anpassung** auf ≈ −16 LUFS (messen →
+  eine Verstärkung → Limiter), dynamisches loudnorm verworfen, weil es die Musik am Ende um 9 dB „pumpte“.
+  Echter Film: Film-Check 5/5 (98,5 s, −17,2 LUFS, keine Löcher). README neu (Ablauf-Grafik, Funktionen). Tests 31/31.

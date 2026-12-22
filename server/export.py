@@ -277,7 +277,9 @@ def build_plan(project: dict, media: dict, quality: str, out: Path, workdir: Pat
     if audio_labels and music_labels:
         mix(audio_labels, "dlg")                       # Ducking: Musik leiser, sobald gesprochen wird
         mix(music_labels, "mus")
-        af.append("[dlg]asplit=2[dlg1][dlgsc]")
+        # apad: Dialog mit Stille bis zum Filmende verlängern – sonst endet sidechaincompress (und damit die
+        # Musik) mit dem letzten gesprochenen Satz. tail/atrim schneidet am Ende sauber ab.
+        af.append("[dlg]apad,asplit=2[dlg1][dlgsc]")
         af.append("[mus][dlgsc]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=450:makeup=1[musd]")
         af.append(f"[dlg1][musd]amix=inputs=2:normalize=0:dropout_transition=0,{tail}")
     elif audio_labels or music_labels:
@@ -346,6 +348,43 @@ def _render_segment(seg: dict) -> str | None:
     return None
 
 
+TARGET_LUFS, TARGET_PEAK_DB = -16.0, -1.5            # wie Online-Videos; Spitzen mit etwas Luft
+
+
+def loudness(path: Path) -> tuple[float | None, float | None]:
+    """Integrierte Lautheit (LUFS) und echte Spitze (dBFS) per ebur128."""
+    r = subprocess.run([ff.FFMPEG, "-hide_banner", "-nostats", "-i", str(path), "-af",
+                        "ebur128=peak=true:framelog=quiet", "-f", "null", "-"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    summary = r.stderr[r.stderr.rfind("Summary:"):]
+    i = re.search(r"I:\s+(-?[\d.]+) LUFS", summary)
+    pk = re.search(r"Peak:\s+(-?[\d.]+) dBFS", summary)
+    return (float(i.group(1)) if i else None), (float(pk.group(1)) if pk else None)
+
+
+def normalize_wav(wav: Path) -> float:
+    """Ganzen Ton mit EINER festen Verstärkung auf ≈ −16 LUFS bringen (kein Pumpen: Abstände wie Musik-unter-
+    Sprache bleiben exakt). Ein Limiter fängt nur seltene Spitzen ab. Gibt die Verstärkung in dB zurück."""
+    lufs, _peak = loudness(wav)
+    if lufs is None or lufs < -70:                   # (fast) stumm → nichts tun
+        return 0.0
+    gain = max(-12.0, min(15.0, TARGET_LUFS - lufs))
+    if abs(gain) < 0.3:
+        return 0.0
+    out = wav.with_name(wav.stem + "_norm.wav")
+    limit = 10 ** (TARGET_PEAK_DB / 20)
+    r = subprocess.run([ff.FFMPEG, "-y", "-v", "error", "-i", str(wav), "-af",
+                        f"volume={gain:.2f}dB,alimiter=limit={limit:.3f}:level=0:attack=5:release=60",
+                        "-c:a", "pcm_s16le", "-ar", "48000", str(out)],
+                       capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.returncode == 0 and out.exists():
+        os.replace(out, wav)
+        return gain
+    out.unlink(missing_ok=True)
+    return 0.0
+
+
 def run_plan(plan: dict, on_progress=None, workers: int = 4) -> None:
     """Plan ausführen. Fortschritt 0..1 über on_progress. Wirft RuntimeError bei Fehlern."""
     report = on_progress or (lambda f: None)
@@ -371,6 +410,7 @@ def run_plan(plan: dict, on_progress=None, workers: int = 4) -> None:
         if r.returncode != 0:
             raise RuntimeError("Ton-Mischung fehlgeschlagen: " +
                                (r.stderr.strip().splitlines() or ["?"])[-1][:400])
+        normalize_wav(plan["workdir"] / "ton.wav")
     errlog = plan["workdir"] / "ffmpeg_err.txt"
     with open(errlog, "w", encoding="utf-8", errors="replace") as ef:
         proc = subprocess.Popen(plan["final_cmd"], cwd=plan["workdir"], stdout=subprocess.PIPE, stderr=ef,

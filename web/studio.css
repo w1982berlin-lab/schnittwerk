@@ -258,3 +258,13 @@ dialog.time-dialog { width: min(780px, 94vw); }
 .time-when { font-weight: 800; }
 .time-who { color: var(--accent); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .time-info { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Film-Check */
+.fc-score { font-size: 22px; font-weight: 900; padding: 4px 12px; border-radius: 12px; }
+.fc-score.ok { color: var(--lime); text-shadow: 0 0 10px #9dff5c88; }
+.fc-score.bad { color: var(--accent-2); }
+.fc-list { display: grid; gap: 6px; margin-top: 12px; }
+.fc-row { display: grid; grid-template-columns: 30px 30px 210px 1fr; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 12px; background: #1a1c3d; border: 1px solid #3a3d7a; font-size: 15px; }
+.fc-row.ok { border-color: #9dff5c55; }
+.fc-row.bad { border-color: #ffd23d99; background: #2a2418; }
+.fc-mark, .fc-icon { font-size: 20px; text-align: center; }

@@ -30,6 +30,7 @@ from . import subtitles
 from . import oneclick
 from . import music
 from . import poster
+from . import filmcheck
 from .fsutil import replace_retry
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -71,6 +72,7 @@ app.include_router(subtitles.router)
 app.include_router(oneclick.router)
 app.include_router(music.router)
 app.include_router(poster.router)
+app.include_router(filmcheck.router)
 
 
 # ---------------------------------------------------------------- Hilfen

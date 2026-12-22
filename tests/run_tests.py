@@ -485,6 +485,30 @@ def titelbild():
 
 
 @test
+def film_check():
+    """Film-Check misst das fertige Video; Bewertungsregeln stimmen (geplante Blenden ≠ schwarzes Loch)."""
+    from server.filmcheck import evaluate
+    good = {"duration": 30.0, "blacks": [(0.0, 0.6), (28.5, 30.0)], "silences": [], "lufs": -16.0, "peak": -1.6}
+    assert all(c["ok"] for c in evaluate(good, 30.0))
+    bad = {"duration": 25.0, "blacks": [(10.0, 11.0)], "silences": [(20.0, 25.0)], "lufs": -28.0, "peak": 0.2}
+    assert [c["ok"] for c in evaluate(bad, 30.0)] == [False] * 5
+    pid = CTX["pid"]
+    other = call("POST", "/api/projects", {"name": "TEST ohne Video", "format": "16:9"})
+    call("POST", f"/api/projects/{other['id']}/filmcheck", {"by": "Test"}, expect=400)
+    call("DELETE", f"/api/projects/{other['id']}")
+    _, j, path = _export_wait(pid)
+    try:
+        r = call("POST", f"/api/projects/{pid}/filmcheck", {"by": "Test"})
+        names = {c["id"]: c for c in r["punkte"]}
+        assert r["datei"] == path.name and set(names) == {"laenge", "lautheit", "spitzen", "schwarz", "stille"}
+        assert names["laenge"]["ok"] and names["stille"]["ok"] and names["spitzen"]["ok"], r
+        assert names["lautheit"]["ok"], names["lautheit"]                     # Export normalisiert auf ≈ −16 LUFS
+        assert call("GET", f"/api/projects/{pid}/filmcheck")["datei"] == path.name
+    finally:
+        path.unlink(missing_ok=True)
+
+
+@test
 def videos_je_projekt_und_aufraeumen():
     pid = CTX["pid"]
     mine = {f["name"] for f in call("GET", f"/api/exports?projekt={pid}")}
@@ -549,6 +573,11 @@ def export_musik_ducking():
         assert g1 - g0 > 1.2, "keine Sprechpause zum Messen"
         quiet = _band_rms(path, g0 + 0.6, min(1.0, g1 - g0 - 0.9))
         assert quiet - talk > 6, f"Musik nicht abgesenkt: Pause {quiet} dB, beim Sprechen {talk} dB"
+        # nach dem letzten Satz (Abspann) muss die Musik weiterlaufen – früher brach sie dort ab
+        end_talk = speech[-1]["start"] + speech[-1]["dur"]
+        assert total - end_talk > 2.5, "kein Platz nach dem letzten Satz"
+        after = _band_rms(path, end_talk + 1.0, 1.0)
+        assert abs(after - quiet) < 4, f"Musik nach dem letzten Satz weg: {after} dB (Pause: {quiet} dB)"
     finally:
         path.unlink(missing_ok=True)
         tone.unlink(missing_ok=True)
@@ -618,6 +647,7 @@ def ein_klick_film():
     assert [s["state"] for s in j["steps"]] == ["fertig"] * len(j["steps"]) and len(j["steps"]) == 5, j["steps"]
     assert j["progress"] == 1.0 and j["file"]
     assert (j.get("titelbild") or "").startswith("/exports/"), j          # Titelbild kommt automatisch mit
+    assert j.get("filmcheck", {}).get("von") == 5, j                          # Film-Check läuft automatisch mit
     path = ROOT / "exports" / Path(j["file"]).name
     try:
         from server import ffmpeg_tools as ff

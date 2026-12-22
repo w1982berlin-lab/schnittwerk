@@ -925,7 +925,9 @@
     if (j.error) text.textContent = '❌ ' + j.error;
     else if (j.running) text.textContent = `Das Team arbeitet … ${Math.round((j.progress || 0) * 100)} %`;
     else if (j.file) {
-      text.textContent = `🎉 Fertig in ${j.seconds} Sekunden!`;
+      const fc = j.filmcheck;
+      text.textContent = `🎉 Fertig in ${j.seconds} Sekunden!` +
+        (fc ? (fc.ok ? `  ·  🎯 Film-Check ${fc.gut}/${fc.von} ✅` : `  ·  🎯 Film-Check ${fc.gut}/${fc.von} ⚠️ – schau in „Qualität“`) : '');
       if (video.getAttribute('src') !== j.file) { video.src = j.file; video.hidden = false; }
       dlg.querySelector('.oc-hd').hidden = j.quality === 'hd';
     }
@@ -1320,9 +1322,37 @@
   }
 
   // ---------- Qualität
+  function renderFilmCheck() {
+    const box = h('div', { class: 'card filmcheck' });
+    const draw = (r) => {
+      box.innerHTML = '';
+      const btn = h('button', { class: 'big-btn gold small', onclick: async () => {
+        btn.disabled = true; btn.textContent = '🔎 Prüfe das Video …';
+        try { const res = await api('POST', `/api/projects/${ST.pid}/filmcheck`, { by: 'Mensch' }); ST.data.filmcheck = res; draw(res); notify(res.ok ? '✅ Film-Check bestanden!' : '⚠️ Film-Check: bitte nachbessern'); }
+        catch (e) { notify(e.message, true); btn.disabled = false; btn.textContent = '🎯 Film prüfen'; }
+      } }, '🎯 Film prüfen');
+      box.append(h('div', { class: 'card-head' }, h('span', { class: 'num', text: '🎯' }),
+        h('div', { style: 'flex:1' }, h('div', { style: 'font-weight:800', text: 'Film-Check' }),
+          h('div', { class: 'dim', text: r?.datei ? `${r.datei} · ${ago(r.t)}` : 'Prüft das fertige Video: Länge, Ton, Bild.' })),
+        r?.datei && h('span', { class: 'fc-score ' + (r.ok ? 'ok' : 'bad'), text: `${r.punkte.filter((p) => p.ok).length}/${r.punkte.length}` }),
+        btn));
+      if (r?.punkte) {
+        box.append(h('div', { class: 'fc-list' }, ...r.punkte.map((p) =>
+          h('div', { class: 'fc-row ' + (p.ok ? 'ok' : 'bad') },
+            h('span', { class: 'fc-mark', text: p.ok ? '✅' : '⚠️' }),
+            h('span', { class: 'fc-icon', text: p.icon }),
+            h('b', { text: p.name }),
+            h('span', { class: 'dim', text: p.text })))));
+      }
+    };
+    draw(ST.data.filmcheck);
+    return box;
+  }
+
   function renderReviews() {
     const list = [...(ST.data.pruefungen || [])].reverse();
     const wrap = h('div');
+    wrap.append(renderFilmCheck());
     if (!list.length) {
       wrap.append(h('div', { class: 'empty-big' }, h('span', { class: 'e-icon', text: '🔍' }), 'Der Prüfer hat noch nichts geprüft.'));
       return wrap;

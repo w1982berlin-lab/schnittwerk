@@ -206,6 +206,12 @@ def _worker(pid: str, req: OneClickRequest, job: dict) -> None:
             job["titelbild"] = make_poster(pid, PosterRequest(by="Art-Direktorin"))["url"]
         except Exception:
             pass
+        try:                                           # Film-Check gleich hinterher (≈ 3 s): passt Ton, Bild, Länge?
+            from .filmcheck import run_check, CheckRequest
+            fc = run_check(pid, CheckRequest(by="Prüfer"))
+            job["filmcheck"] = {"ok": fc["ok"], "gut": sum(p["ok"] for p in fc["punkte"]), "von": len(fc["punkte"])}
+        except Exception:
+            pass
         job["progress"] = 1.0
         job["seconds"] = round(time.time() - job["started"], 1)
         _log(pid, "Produzentin", "veroeffentlichen", f"🎉 Ein-Klick-Film fertig in {job['seconds']} s!")
