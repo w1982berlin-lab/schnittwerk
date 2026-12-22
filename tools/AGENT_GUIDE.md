@@ -89,6 +89,10 @@ Besetzung → Stimmen → Rohschnitt → Musik → Video. Fortschritt: `GET` auf
 Text aus `drehbuch.logline`, Hintergrund = erstes echtes Bild im Film). Eine gute, kurze Logline (≤ 110 Zeichen)
 macht das Titelbild schöner.
 
+**Zeitmaschine** – vor jedem Überschreiben wird der alte Stand gemerkt. `GET /api/projects/<id>/studio/<bereich>/verlauf`
+listet frühere Versionen, `POST …/<bereich>/zurueck {"index": n, "by": "<Name>"}` holt eine zurück. Wenn eine
+Überarbeitung schlechter geworden ist: zurückholen statt neu erfinden.
+
 **qualitaet** – kein eigener Bereich: der Prüfer gibt je Abteilung eine `pruefung` ab (1–10, Notizen, bestanden ab 8).
 
 - `id`s: kurze Kleinbuchstaben-Kennungen, z. B. `fig_mira`, `ort_dach`, `sz1`, `sz1_z3`, `sh_01`.

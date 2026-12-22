@@ -33,6 +33,7 @@ Regeln:
 - [x] 18. Titelbild (Poster/Vorschaubild) in „Veröffentlichen“, automatisch beim Ein-Klick-Film
 - [x] 19. Prüfer-Hinweise umsetzen: sehr kurze Wörter langsamer (tempo 0.85), Orte-Prompts (Klebestreifen, „kein Grün“)
 - [x] 20. Tablet-Ansicht (1024 px): ruhige Kopfzeile, schmalere Team-Leiste, unter 820 px ohne Team-Leiste
+- [x] 21. Zeitmaschine ⏪: frühere Versionen je Bereich zurückholen (letzte 15, Zurückholen selbst umkehrbar)
 
 ## Protokoll
 
@@ -112,3 +113,7 @@ Regeln:
   Kastanien-Knospen ohne Grün (Grün nur für den Spross!). Prüfer: orte 8/10 ✓, stimmen 9/10 ✓.
   Ein-Klick-HD neu (47,6 s, Titelbild automatisch). **Tablet-Ansicht** geprüft (1024×768, Karte/Stimmen/Editor):
   Kopfzeile aufgeräumt („Vorbereitung0/14“ klebte zusammen), Team-Leiste schmaler, kein Querscrollen.
+- 16:04 **Zeitmaschine ⏪**: jede Änderung eines Bereichs merkt sich den alten Stand (letzte 15, Datei
+  `<id>.studio.verlauf`, kein .json → taucht nicht als Projekt auf). Knopf „⏪ Früher“ in jeder Station → Liste
+  „wann · wer · was“ → „↩️ Zurückholen“. Aufnahmen bleiben beim Zurückholen der Stimmen erhalten; leerer
+  Anfangszustand zählt nicht als Version. Test + Browser-Check → 29/29.

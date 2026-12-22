@@ -248,3 +248,13 @@ dialog.oneclick .progress-fill { height: 100%; width: 0; background: linear-grad
   .studio { grid-template-columns: 1fr; }
   .studio > .team-panel { display: none; }
 }
+
+/* Zeitmaschine */
+.time-btn { margin-left: 8px; }
+.time-btn[hidden] { display: none; }
+.time-list { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow: auto; margin: 10px 0 14px; }
+dialog.time-dialog { width: min(780px, 94vw); }
+.time-row { display: grid; grid-template-columns: 110px 130px 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; background: #1a1c3d; border: 1px solid #3a3d7a; }
+.time-when { font-weight: 800; }
+.time-who { color: var(--accent); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.time-info { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

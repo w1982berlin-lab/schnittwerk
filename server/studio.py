@@ -160,6 +160,8 @@ def put_section(pid: str, section: str, req: SectionUpdate):
         data = load(pid)
         if section == "stimmen":            # Aufnahmen (zeilen) verwaltet nur der Server – nie mit alter Kopie überschreiben
             req.data = {**req.data, "zeilen": data.get("stimmen", {}).get("zeilen", {})}
+        if data.get(section) != req.data:
+            _remember(pid, section, data.get(section), data["depts"].get(section, {}).get("by") or "")
         data[section] = req.data
         is_human = req.by.lower() in ("mensch", "du", "")
         if req.status:
@@ -168,6 +170,82 @@ def put_section(pid: str, section: str, req: SectionUpdate):
             _set_status(data, section, "pruefen" if not is_human else "arbeit", req.by)
         if req.note or not is_human:
             _log(data, req.by, section, req.note or "hat Änderungen gespeichert")
+        _save(pid, data)
+        return {"ok": True, "version": data["version"]}
+
+
+# ---------------------------------------------------------------- Zeitmaschine (frühere Versionen je Bereich)
+HISTORY_KEEP = 15
+
+
+def _history_path(pid: str) -> Path:
+    return _path(pid).with_suffix(".verlauf")          # <id>.studio.verlauf – bewusst kein .json (Projektliste!)
+
+
+def _read_history(pid: str) -> dict:
+    try:
+        return json.loads(_history_path(pid).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _remember(pid: str, section: str, old, by: str) -> None:
+    """Alten Stand eines Bereichs merken, bevor er überschrieben wird (neueste zuerst)."""
+    if old in (None, "", [], {}) or old == _empty_studio().get(section):
+        return                                         # leerer Anfangszustand ist keine „Version“
+    hist = _read_history(pid)
+    entries = [{"t": time.time(), "by": by, "data": old}] + hist.get(section, [])
+    hist[section] = entries[:HISTORY_KEEP]
+    path = _history_path(pid)
+    tmp = path.with_suffix(".verlauf.tmp")
+    tmp.write_text(json.dumps(hist, ensure_ascii=False), encoding="utf-8")
+    replace_retry(tmp, path)
+
+
+def _summary(section: str, value) -> str:
+    if isinstance(value, list):
+        return f"{len(value)} Einträge"
+    if isinstance(value, dict):
+        if section == "drehbuch":
+            return f"{len(value.get('szenen', []))} Szenen"
+        if section == "idee":
+            return (value.get("titel") or value.get("idee") or "")[:40]
+        return f"{len([k for k, v in value.items() if v not in (None, '', [], {})])} Felder"
+    return str(value)[:40]
+
+
+@router.get("/projects/{pid}/studio/{section}/verlauf")
+def section_history(pid: str, section: str):
+    if section not in SECTIONS:
+        raise HTTPException(400, f"Unbekannter Bereich: {section}")
+    with _lock:
+        entries = _read_history(pid).get(section, [])
+    return [{"index": i, "t": e["t"], "by": e.get("by", ""), "info": _summary(section, e["data"])}
+            for i, e in enumerate(entries)]
+
+
+class RestoreRequest(BaseModel):
+    index: int
+    by: str = "Mensch"
+
+
+@router.post("/projects/{pid}/studio/{section}/zurueck")
+def restore_section(pid: str, section: str, req: RestoreRequest):
+    """Frühere Version zurückholen. Der aktuelle Stand wandert selbst in die Zeitmaschine → rückgängig machbar."""
+    if section not in SECTIONS:
+        raise HTTPException(400, f"Unbekannter Bereich: {section}")
+    with _lock:
+        entries = _read_history(pid).get(section, [])
+        if not 0 <= req.index < len(entries):
+            raise HTTPException(404, "Diese Version gibt es nicht (mehr).")
+        old = entries[req.index]["data"]
+        data = load(pid)
+        if section == "stimmen":                       # Aufnahmen bleiben – nur Besetzung & Co. zurück
+            old = {**old, "zeilen": data.get("stimmen", {}).get("zeilen", {})}
+        _remember(pid, section, data.get(section), req.by)
+        data[section] = old
+        _set_status(data, section, "pruefen", req.by)
+        _log(data, req.by, section, f"frühere Version zurückgeholt ⏪ ({_summary(section, old)})")
         _save(pid, data)
         return {"ok": True, "version": data["version"]}
 

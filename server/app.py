@@ -353,6 +353,7 @@ def project_version(project_id: str):
 def delete_project(project_id: str):
     _project_path(project_id).unlink(missing_ok=True)
     (PROJECT_DIR / f"{project_id}.studio.json").unlink(missing_ok=True)
+    (PROJECT_DIR / f"{project_id}.studio.verlauf").unlink(missing_ok=True)
     return {"ok": True}
 
 

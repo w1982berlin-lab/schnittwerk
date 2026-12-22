@@ -368,6 +368,32 @@ def uebergaenge_zwischen_szenen():
 
 
 @test
+def zeitmaschine():
+    """Jede Änderung merkt sich den alten Stand; Zurückholen klappt und ist selbst wieder rückgängig machbar."""
+    pid = CTX["pid"]
+    before = call("GET", f"/api/projects/{pid}/studio")["idee"]
+    call("PUT", f"/api/projects/{pid}/studio/idee", {"data": {**before, "titel": "Kaputt gemacht"}, "by": "Autor"})
+    hist = call("GET", f"/api/projects/{pid}/studio/idee/verlauf")
+    assert hist and hist[0]["info"] == before["titel"], hist[:2]
+    call("POST", f"/api/projects/{pid}/studio/idee/zurueck", {"index": 0, "by": "Mensch"})
+    st = call("GET", f"/api/projects/{pid}/studio")
+    assert st["idee"]["titel"] == before["titel"] and st["depts"]["idee"]["status"] == "pruefen"
+    hist2 = call("GET", f"/api/projects/{pid}/studio/idee/verlauf")
+    assert hist2[0]["info"] == "Kaputt gemacht"                               # auch das Zurückholen ist umkehrbar
+    call("POST", f"/api/projects/{pid}/studio/idee/zurueck", {"index": 99}, expect=404)
+    call("GET", f"/api/projects/{pid}/studio/quatsch/verlauf", expect=400)
+    # Stimmen: Zurückholen lässt die Aufnahmen (zeilen) in Ruhe
+    zeilen = call("GET", f"/api/projects/{pid}/studio")["stimmen"].get("zeilen", {})
+    sv = call("GET", f"/api/projects/{pid}/studio")["stimmen"]
+    call("PUT", f"/api/projects/{pid}/studio/stimmen", {"data": {**sv, "besetzung": {}}, "by": "Test"})
+    call("POST", f"/api/projects/{pid}/studio/stimmen/zurueck", {"index": 0})
+    sv2 = call("GET", f"/api/projects/{pid}/studio")["stimmen"]
+    assert sv2["besetzung"] == sv["besetzung"] and sv2.get("zeilen", {}) == zeilen
+    names = [p["id"] for p in call("GET", "/api/projects")]
+    assert len(names) == len(set(names))                                     # Verlaufsdatei ist kein „Projekt“
+
+
+@test
 def schnitt_in_sprechpausen():
     """Bildwechsel wandern in Sprechpausen – nie mitten ins Wort, Einstellungen bleiben >= 1 s, Szenengrenzen fest."""
     from server.roughcut import snap_cuts
@@ -604,6 +630,7 @@ def aufraeumen():
         CTX["titelbild"].unlink(missing_ok=True)
     call("DELETE", f"/api/projects/{pid}")
     assert not (ROOT / "projects" / f"{pid}.studio.json").exists()
+    assert not (ROOT / "projects" / f"{pid}.studio.verlauf").exists()
     call("GET", f"/api/projects/{pid}/studio", expect=404)
     if CTX.get("export"):
         CTX["export"].unlink(missing_ok=True)

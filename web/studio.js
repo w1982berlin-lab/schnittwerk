@@ -357,7 +357,8 @@
       h('div', { class: 'st-title' },
         h('span', { class: 's-icon', text: d.icon }),
         h('div', null, h('h1', { text: d.name }), h('p', { text: info.what }))),
-      h('span', { class: `st-badge st-${st}`, text: STATUS_TEXT[st] })));
+      h('span', { class: `st-badge st-${st}`, text: STATUS_TEXT[st] }),
+      timeMachineButton(id)));
 
     if (info.soon) {
       wrap.append(h('div', { class: 'soon-box' },
@@ -846,6 +847,50 @@
               sayInput(z))))) : null));
     }
     return wrap;
+  }
+
+  // ---------- Zeitmaschine: frühere Versionen eines Bereichs zurückholen
+  function timeMachineButton(sec) {
+    const btn = h('button', { class: 'back-btn time-btn', hidden: true, title: 'Frühere Version zurückholen', onclick: () => openTimeMachine(sec) }, '⏪ Früher');
+    api('GET', `/api/projects/${ST.pid}/studio/${sec}/verlauf`)
+      .then((list) => { btn.hidden = !list.length; btn.dataset.n = list.length; }).catch(() => {});
+    return btn;
+  }
+
+  async function openTimeMachine(sec) {
+    let dlg = document.getElementById('dlgTime');
+    if (!dlg) {
+      dlg = h('dialog', { id: 'dlgTime', class: 'oneclick time-dialog' });
+      document.body.append(dlg);
+    }
+    dlg.innerHTML = '';
+    const list = h('div', { class: 'time-list' });
+    dlg.append(h('h2', { text: `⏪ Zeitmaschine · ${dept(sec)?.name || sec}` }),
+      h('p', { class: 'dim', text: 'Hol eine frühere Version zurück. Keine Angst: der jetzige Stand bleibt hier gespeichert.' }),
+      list,
+      h('div', { class: 'oc-buttons' }, h('button', { class: 'big-btn ghost small', onclick: () => dlg.close() }, '✖ Schließen')));
+    dlg.showModal();
+    try {
+      await flushSave(sec);
+      const entries = await api('GET', `/api/projects/${ST.pid}/studio/${sec}/verlauf`);
+      if (!entries.length) list.append(h('div', { class: 'empty-big' }, 'Noch keine früheren Versionen.'));
+      for (const e of entries) {
+        list.append(h('div', { class: 'time-row' },
+          h('span', { class: 'time-when', text: `🕐 ${ago(e.t)}` }),
+          h('span', { class: 'time-who', text: e.by ? `${avatar(e.by)} ${e.by}` : '' }),
+          h('span', { class: 'time-info dim', text: e.info }),
+          h('button', { class: 'big-btn small', onclick: async (ev) => {
+            ev.target.disabled = true;
+            try {
+              await api('POST', `/api/projects/${ST.pid}/studio/${sec}/zurueck`, { index: e.index, by: 'Mensch' });
+              dlg.close();
+              await reload();
+              renderAll();
+              notify('⏪ Frühere Version ist zurück!');
+            } catch (err) { notify(err.message, true); ev.target.disabled = false; }
+          } }, '↩️ Zurückholen')));
+      }
+    } catch (err) { notify(err.message, true); }
   }
 
   // ---------- Ein-Klick-Film
