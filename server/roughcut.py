@@ -114,6 +114,60 @@ def _placeholder(out: Path, w: int, h: int, scene_no: int, shot_no: int, shot: d
     return res.returncode == 0 and out.exists()
 
 
+CREDITS_SEC = 7.0                                      # Länge des Abspanns
+TITLE_SEC = 2.8                                        # Filmtitel am Anfang
+
+
+def _voice_name(voice_id: str) -> str:
+    """'de_DE-ramona-low:neutral' → 'Ramona'."""
+    parts = (voice_id or "").split(":")[0].split("-")
+    return parts[1].replace("_", " ").title() if len(parts) > 1 else (voice_id or "")
+
+
+def credits_lines(data: dict) -> list[str]:
+    """Abspann-Zeilen: jede Figur mit ihrer Stimme (Reihenfolge wie in „Figuren“)."""
+    cast = data.get("stimmen", {}).get("besetzung", {})
+    out = []
+    for f in data.get("figuren", []):
+        name = (f.get("name") or "").strip()
+        if not name:
+            continue
+        voice = _voice_name((cast.get(f.get("id"), {}) or {}).get("voice", ""))
+        out.append(f"{name}  ·  Stimme: {voice}" if voice else name)
+    return out[:9]                                     # mehr passt nicht lesbar auf eine Tafel
+
+
+def _credits_card(out: Path, w: int, h: int, title: str, lines: list[str]) -> bool:
+    """Abspann-Tafel im Studio-Look: Titel, Mitwirkende, wer den Film gemacht hat."""
+    if not ff.FFMPEG or not FONT:
+        return False
+    s = min(w, h) / 1080
+    fs = 40 if len(lines) <= 5 else 32
+    with tempfile.TemporaryDirectory() as td:
+        files = {}
+        for k, v in (("t", title or "Unser Film"), ("m", "MITWIRKENDE"),
+                     *((f"l{i}", line) for i, line in enumerate(lines)),
+                     ("f", "Gemacht im SchnittWerk-Studio  ·  Mensch + KI-Team"),
+                     ("g", "Drehbuch · Regie · Kamera · Stimmen · Musik · Schnitt")):
+            fp = Path(td) / f"{k}.txt"
+            fp.write_text(v, encoding="utf-8", newline="\n")
+            files[k] = _ff_path(fp)
+        font = _ff_path(FONT)
+        vf = ",".join([
+            "drawbox=x=0:y=0:w=iw:h=ih*0.012:color=0x1ff4ff@0.9:t=fill",
+            "drawbox=x=0:y=ih*0.988:w=iw:h=ih*0.012:color=0xff3df2@0.9:t=fill",
+            f"drawtext=fontfile='{font}':textfile='{files['t']}':fontcolor=0x1ff4ff:fontsize={int(66*s)}:x=(w-tw)/2:y=h*0.12",
+            f"drawtext=fontfile='{font}':textfile='{files['m']}':fontcolor=0xffd23d:fontsize={int(36*s)}:x=(w-tw)/2:y=h*0.27",
+            *(f"drawtext=fontfile='{font}':textfile='{files[f'l{i}']}':fontcolor=white:fontsize={int(fs*s)}:y_align=font:"
+              f"x=(w-tw)/2:y=h*{0.36 + i * fs * 1.6 / 1080:.4f}" for i in range(len(lines))),
+            f"drawtext=fontfile='{font}':textfile='{files['f']}':fontcolor=0xff3df2:fontsize={int(32*s)}:x=(w-tw)/2:y=h*0.82",
+            f"drawtext=fontfile='{font}':textfile='{files['g']}':fontcolor=0x9298c9:fontsize={int(26*s)}:x=(w-tw)/2:y=h*0.89",
+        ])
+        res = ff._run([ff.FFMPEG, "-y", "-v", "error", "-f", "lavfi", "-i", f"color=c=0x0b0a1f:s={w}x{h}:d=1",
+                       "-vf", vf, "-frames:v", "1", str(out)])
+    return res.returncode == 0 and out.exists()
+
+
 def _as_media(appmod, src: Path, name: str, cache: dict, key: str) -> dict | None:
     """Datei als Medium registrieren (einmalig, über Schlüssel wiederverwendet)."""
     known = {m["id"]: m for m in appmod._load_media()}
@@ -227,10 +281,15 @@ def rough_cut(pid: str, req: RoughCutRequest):
             if not all(ok):
                 raise HTTPException(500, "Platzhalter-Bild konnte nicht erzeugt werden (Schriftart/FFmpeg).")
 
+        film_title = (data.get("idee", {}).get("titel") or "").strip()
+        if film_title:                                 # Filmtitel groß über dem ersten Bild
+            t_clips.append({"id": uuid.uuid4().hex[:8], "mediaId": None, "start": 0.4, "in": 0, "dur": TITLE_SEC,
+                            "text": film_title, "titel": True,
+                            "style": {"size": round(h * 0.1), "color": "#ffd23d", "x": 50, "y": 42, "box": True}})
         for si, sc in enumerate(scenes, 1):
             # 1) Stimmen der Szene hintereinander
             lines = [z for z in sc.get("zeilen", []) if z.get("figur_id") and (z.get("text") or "").strip()]
-            cursor = t + 0.4
+            cursor = t + (0.6 + TITLE_SEC if si == 1 and film_title else 0.4)   # erst Titel, dann Dialog
             sub = data.get("untertitel", {})
             sub_lang = sub.get("im_film", "original")
             texts = sub.get("texte", {})
@@ -278,10 +337,23 @@ def rough_cut(pid: str, req: RoughCutRequest):
                 st += dur
             if len(v_clips) > first_clip:              # Szenenwechsel: kurz ab- und wieder aufblenden
                 v_clips[first_clip]["fade_in"] = 1.0 if si == 1 else FADE
-                v_clips[-1]["fade_out"] = 1.5 if si == len(scenes) else FADE
+                v_clips[-1]["fade_out"] = FADE
             scene_times.append({"id": sc["id"], "start": round(t, 3), "dauer": round(scene_len, 3)})
             t += scene_len
             log(f"Szene {si}/{len(scenes)} geschnitten ✓")
+
+        # 3) Abspann: Mitwirkende mit Stimmen, sanft ein- und ausgeblendet
+        credits = credits_lines(data)
+        ckey = "tafel:" + hashlib.sha1(f"abspann|v2|{w}x{h}|{film_title}|{credits}".encode()).hexdigest()[:12]
+        if not (ckey in cache and cache[ckey] in known):
+            if not _credits_card(tmpdir / "abspann.png", w, h, film_title, credits):
+                raise HTTPException(500, "Abspann-Tafel konnte nicht erzeugt werden (Schriftart/FFmpeg).")
+        cmedia = _as_media(appmod, tmpdir / "abspann.png", "Abspann.png", cache, ckey)
+        v_clips.append({"id": uuid.uuid4().hex[:8], "mediaId": cmedia["id"], "start": round(t, 3), "in": 0,
+                        "dur": CREDITS_SEC, "volume": 1, "motion": "still", "fade_in": 0.6, "fade_out": 1.5,
+                        "abspann": True})
+        credits_at = {"start": round(t, 3), "dauer": CREDITS_SEC}
+        t += CREDITS_SEC
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 
@@ -298,8 +370,9 @@ def rough_cut(pid: str, req: RoughCutRequest):
 
     with studio._lock:
         d = studio.load(pid)
-        d["schnitt"] = {**d.get("schnitt", {}), "medien": cache, "laenge": round(t, 2), "szenen": scene_times}
+        d["schnitt"] = {**d.get("schnitt", {}), "medien": cache, "laenge": round(t, 2), "szenen": scene_times,
+                        "abspann": credits_at}
         studio._set_status(d, "schnitt", "pruefen", req.by)
         studio._log(d, req.by, "schnitt", f"Rohschnitt fertig: {round(t)} Sekunden – schau ihn dir im Schnitt an! 🎬")
         studio._save(pid, d)
-    return {"ok": True, "laenge": round(t, 2), "einstellungen": len(v_clips), "zeilen": len(a_clips)}
+    return {"ok": True, "laenge": round(t, 2), "einstellungen": len(v_clips) - 1, "zeilen": len(a_clips)}

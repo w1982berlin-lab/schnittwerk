@@ -19,6 +19,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+from .fsutil import replace_retry
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT_DIR = ROOT / "projects"
@@ -109,7 +110,7 @@ def _save(pid: str, data: dict) -> None:
     data["verlauf"] = data["verlauf"][-300:]
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(path)
+    replace_retry(tmp, path)
 
 
 def _log(data: dict, by: str, dept: str, text: str) -> None:

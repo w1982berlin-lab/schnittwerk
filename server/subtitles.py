@@ -46,7 +46,7 @@ def text_for(data: dict, zeile_id: str | None, lang: str, fallback: str) -> str:
 
 def _text_clips(project: dict) -> list[dict]:
     clips = [c for t in project["tracks"] if t["kind"] == "text" and not t.get("hidden")
-             for c in t["clips"] if (c.get("text") or "").strip() or c.get("zeile_id")]
+             for c in t["clips"] if ((c.get("text") or "").strip() or c.get("zeile_id")) and not c.get("titel")]
     return sorted(clips, key=lambda c: c["start"])
 
 

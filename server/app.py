@@ -29,6 +29,7 @@ from . import export
 from . import subtitles
 from . import oneclick
 from . import music
+from .fsutil import replace_retry
 
 ROOT = Path(__file__).resolve().parent.parent
 MEDIA_DIR = ROOT / "media"
@@ -82,7 +83,7 @@ def _read_json(path: Path, default):
 def _write_json(path: Path, data) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(path)
+    replace_retry(tmp, path)
 
 
 def _safe_name(name: str) -> str:

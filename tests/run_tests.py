@@ -186,7 +186,7 @@ def rohschnitt():
     p = call("GET", f"/api/projects/{pid}")
     tr = {t["id"]: t for t in p["tracks"]}
     v, a, t = tr["V1"]["clips"], tr["A1"]["clips"], tr["T1"]["clips"]
-    assert len(v) == 3 and len(a) == 3 and len(t) == 3
+    assert len(v) == 4 and len(a) == 3 and len(t) == 4          # + Abspann-Tafel, + Filmtitel
     # lückenlos: jede Einstellung beginnt, wo die vorige endet
     for x, y in zip(v, v[1:]):
         assert abs(x["start"] + x["dur"] - y["start"]) < 0.01
@@ -277,14 +277,14 @@ def untertitel_sprachen_und_srt():
     r = call("POST", f"/api/projects/{pid}/untertitel/anwenden", {"lang": "en", "by": "Test"})
     assert r["lang"] == "en" and r["changed"] == 3, r
     t1 = next(t for t in call("GET", f"/api/projects/{pid}")["tracks"] if t["id"] == "T1")["clips"]
-    assert [c["text"] for c in sorted(t1, key=lambda c: c["start"])] == ["Hello, how are you?", "Hi! I'm fine.", "Green."]
+    assert [c["text"] for c in sorted(t1, key=lambda c: c["start"]) if c.get("zeile_id")] == ["Hello, how are you?", "Hi! I'm fine.", "Green."]
     assert call("GET", f"/api/projects/{pid}/studio")["untertitel"]["im_film"] == "en"
     # SRT Farsi: BOM, CRLF, richtige Zeiten
     body, headers = _raw(f"/api/projects/{pid}/untertitel/fa.srt")
     assert body.startswith(b"\xef\xbb\xbf") and b"\r\n" in body
     srt = body.decode("utf-8-sig")
     assert srt.count(" --> ") == 3 and "سلام، حالت چطوره؟" in srt and "سبز." in srt
-    first = sorted(t1, key=lambda c: c["start"])[0]
+    first = sorted((c for c in t1 if c.get("zeile_id")), key=lambda c: c["start"])[0]
     from server.subtitles import _srt_time
     assert f"{_srt_time(first['start'])} --> {_srt_time(first['start'] + first['dur'])}" in srt
     assert "attachment" in headers.get("Content-Disposition", "")
@@ -365,6 +365,36 @@ def uebergaenge_zwischen_szenen():
     dark, bright = luma(0.0), luma(min(1.6, clips[0]["dur"] * 0.8))
     path.unlink(missing_ok=True)
     assert dark < 6 and bright > dark + 10, (dark, bright)
+
+
+@test
+def titel_und_abspann():
+    """Rohschnitt: Filmtitel am Anfang, Abspann-Tafel mit Figuren + Stimmen am Ende, Musik läuft bis zum Schluss."""
+    from server.roughcut import credits_lines, _voice_name
+    assert _voice_name("de_DE-thorsten_emotional-medium:neutral") == "Thorsten Emotional"
+    assert credits_lines({"figuren": [{"id": "a", "name": "Mira"}, {"id": "b", "name": ""}],
+                          "stimmen": {"besetzung": {"a": {"voice": "de_DE-kerstin-medium"}}}}) == ["Mira  ·  Stimme: Kerstin"]
+    pid = CTX["pid"]
+    st = call("GET", f"/api/projects/{pid}/studio")
+    p = call("GET", f"/api/projects/{pid}")
+    clips = sorted(next(t for t in p["tracks"] if t["id"] == "V1")["clips"], key=lambda c: c["start"])
+    last = clips[-1]
+    assert last.get("abspann") and last["dur"] == 7.0 and last["fade_out"] == 1.5 and clips[-2]["fade_out"] == 0.4
+    ab = st["schnitt"]["abspann"]
+    assert abs(ab["start"] - last["start"]) < 0.01 and abs(st["schnitt"]["laenge"] - (last["start"] + 7)) < 0.05
+    texts = next(t for t in p["tracks"] if t["id"] == "T1")["clips"]
+    titles = [c for c in texts if c.get("titel")]
+    if st["idee"].get("titel"):
+        first_line = min((c["start"] for c in texts if c.get("zeile_id")), default=99)
+        assert len(titles) == 1 and titles[0]["text"] == st["idee"]["titel"] and first_line >= 3.0, (titles, first_line)
+    import urllib.request
+    with urllib.request.urlopen(f"{BASE}/api/projects/{pid}/untertitel/original.srt") as resp:
+        assert st["idee"]["titel"] not in resp.read().decode("utf-8-sig")        # Titel gehört nicht in die Untertitel
+    r = call("POST", f"/api/projects/{pid}/studio/musik/komponieren", {"by": "Test"})
+    assert r["szenen"][-1]["id"] == "abspann" and r["szenen"][-1]["atmo"] == "keine"
+    p = call("GET", f"/api/projects/{pid}")
+    a2 = [t for t in p["tracks"] if t["kind"] == "audio"][1]["clips"]
+    assert abs(a2[0]["dur"] - (last["start"] + 7)) < 0.3, a2
 
 
 @test

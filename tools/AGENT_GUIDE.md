@@ -77,6 +77,9 @@ Erlaubte Werte in Klammern **exakt** so verwenden (die Oberfläche zeigt sie als
 **Zeitleiste (Clips)** – der Rohschnitt setzt je Bild `motion` (zoom_in|zoom_out|push|still|pan_lr|pan_rl|shake)
 und an Szenengrenzen `fade_in` / `fade_out` (Sekunden, höchstens halbe Cliplänge; Filmanfang 1.0, Filmende 1.5,
 Szenenwechsel 0.4). Untere Spur blendet nach Schwarz, obere Spuren werden durchsichtig.
+Außerdem: Filmtitel (`idee.titel`) groß am Anfang (Text-Clip mit `titel: true`, nicht in den Untertiteln) und am Ende
+eine Abspann-Tafel (7 s, Clip mit `abspann: true`) mit allen Figuren + Stimmen. Musik läuft bis zum Ende des Abspanns
+(Stimmung wie letzte Szene, eigene Wahl per `musik.szenen.abspann`).
 
 **Ein-Klick-Film** – kein Bereich, sondern ein Ablauf: `POST /api/projects/<id>/studio/ein-klick` mit
 `{"quality": "vorschau"|"hd", "by": "<Name>"}` (Feld heißt `quality`, nicht `qualitaet`!) macht nacheinander

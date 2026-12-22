@@ -96,7 +96,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .stage .text-layer { position: absolute; inset: 0; pointer-events: none; }
 .stage .title {
   position: absolute; transform: translate(-50%, -50%); white-space: pre-wrap; text-align: center;
-  font-weight: 700; line-height: 1.15; text-shadow: 0 3px 12px #000c; max-width: 92%;
+  font-weight: 700; line-height: 1.15; text-shadow: 0 3px 12px #000c; width: max-content; max-width: 92%;   /* wie Export: Umbruch erst bei 92 % */
 }
 .transport { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
 .icon-btn { width: 34px; height: 30px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); cursor: pointer; }

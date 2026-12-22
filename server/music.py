@@ -275,7 +275,19 @@ def _scene_plan(data: dict) -> list[dict]:
     return [{"id": t["id"], "start": t["start"], "dauer": t["dauer"],
              "stimmung": chosen.get(t["id"]) if chosen.get(t["id"]) in MOODS else guess_mood(by_id.get(t["id"], {})),
              "atmo": atmo.get(t["id"]) if atmo.get(t["id"]) in ATMOS else guess_atmo(by_id.get(t["id"], {}))}
-            for t in times]
+            for t in times] + _credits_plan(data, times, chosen)
+
+
+def _credits_plan(data: dict, times: list[dict], chosen: dict) -> list[dict]:
+    """Abspann bekommt Musik in der Stimmung der letzten Szene (oder eigene Wahl unter „abspann“), ohne Geräusche."""
+    ab = data.get("schnitt", {}).get("abspann")
+    if not ab or not times:
+        return []
+    last = times[-1]["id"]
+    by_id = {s["id"]: s for s in data.get("drehbuch", {}).get("szenen", [])}
+    mood = chosen.get("abspann") if chosen.get("abspann") in MOODS else (
+        chosen.get(last) if chosen.get(last) in MOODS else guess_mood(by_id.get(last, {})))
+    return [{"id": "abspann", "start": ab["start"], "dauer": ab["dauer"], "stimmung": mood, "atmo": "keine"}]
 
 
 def _place_on_a2(appmod, pid: str, media: dict, volume: float, duration: float) -> None:
@@ -315,7 +327,8 @@ def compose(pid: str, by: str = "Komponist") -> dict:
     _place_on_a2(appmod, pid, media, volume, total)
     from .roughcut import prune_generated
     prune_generated(appmod, cache, ("musik:",))
-    names = ", ".join(f"Sz.{i + 1} {MOODS[s['stimmung']]['name']}" for i, s in enumerate(scenes))
+    names = ", ".join(("Abspann" if s["id"] == "abspann" else f"Sz.{i + 1}") + f" {MOODS[s['stimmung']]['name']}"
+                      for i, s in enumerate(scenes))
     with studio._lock:
         d = studio.load(pid)
         d["schnitt"] = {**d.get("schnitt", {}), "medien": cache}

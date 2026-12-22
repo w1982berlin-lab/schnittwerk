@@ -28,7 +28,7 @@ Regeln:
 - [x] 13. Animation: Kamerabewegung aus dem Storyboard auf Standbildern (Vorschau = Export)
 - [x] 14. Geräusche/Atmo je Szene (Regen, Wind, Stadt) offline erzeugen
 - [x] 15. Übergänge: Ab-/Aufblenden zwischen Szenen (Rohschnitt automatisch, Editor-Knöpfe, Vorschau = Export)
-- [ ] 16. Titel am Anfang + Abspann (Figuren, Stimmen, Team) automatisch im Rohschnitt
+- [x] 16. Titel am Anfang + Abspann (Figuren, Stimmen, Team) automatisch im Rohschnitt
 - [ ] 17. Cutterin-Feinschliff: Tonende je Einstellung prüfen (Zeile darf nicht über Bildwechsel abgeschnitten werden)
 
 ## Protokoll
@@ -93,3 +93,8 @@ Regeln:
 - 15:10 **Übergänge**: Rohschnitt blendet Szenen ab/auf (Anfang 1,0 s, Szenenwechsel 0,4 s, Ende 1,5 s),
   Editor-Knöpfe 🌅 Einblenden / 🌙 Ausblenden, dunkler Keil in der Zeitleiste, Vorschau rechnet wie Export
   (geprüft: 0,15 s vor Szenenende 37,5 % – FFmpeg-Werte identisch). Neuer Test → 25/25.
+- 15:40 **Titel + Abspann**: Filmtitel groß mit dunkler Box über dem ersten Bild (Dialog startet danach),
+  Abspann-Tafel „Mitwirkende“ (Figur · Stimme, jede Zeile mittig, gleicher Zeilenabstand), Musik läuft bis zum Schluss.
+  Titel steht nicht in den SRT-Untertiteln. Vorschau-Text bricht jetzt erst bei 92 % um – genau wie der Export.
+  **Fehler gefunden + behoben:** Speichern schlug unter Windows manchmal fehl („Zugriff verweigert“), wenn die Datei
+  gerade gelesen wurde → Speichern versucht es jetzt kurz erneut (server/fsutil.py). Tests 2× hintereinander 26/26.
