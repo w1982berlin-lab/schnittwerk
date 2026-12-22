@@ -39,6 +39,8 @@ Regeln:
 - [x] 24. Zweiter Film als Gesamttest (Englisch + deutsche Untertitel), komplett durch Agenten-Team + Ein-Klick
 - [x] 25. Videos aufräumen: 🗑 je Video, 🧹 „ältere löschen“ (neueste 3 bleiben, mit Rückfrage)
 - [x] 26. Willkommen-Tour für Kinder (3 Bild-Schritte beim ersten Start, ❓ öffnet sie wieder)
+- [ ] 27. Zweite unabhängige Prüfung (Review) aller Änderungen seit 667ce6e – Funde beheben
+- [ ] 28. Dritter Film auf Farsi als Gesamttest der dritten Sprache (Stimmen, Schrift, Untertitel, Film-Check)
 
 ## Protokoll
 
