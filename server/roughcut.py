@@ -56,6 +56,22 @@ def _wrap_desc(text: str, w: int, h: int, s: float) -> tuple[list[str], int, int
     return lines, fs, ls
 
 
+def _motion_for(shot: dict, n: int) -> str:
+    """Kamerabewegung aus dem Storyboard → Bewegung des Standbilds (Abteilung Animation)."""
+    b = (shot.get("bewegung") or "").lower()
+    if "schwenk" in b:
+        return "pan_lr" if n % 2 else "pan_rl"
+    if "fahrt" in b:
+        return "push"
+    if "zoom" in b:
+        return "zoom_in"
+    if "hand" in b:
+        return "shake"
+    if "still" in b:
+        return "still"
+    return "zoom_in" if n % 2 else "zoom_out"
+
+
 def _num(value, default: float = 3.0, low: float = 0.5) -> float:
     """Dauer tolerant lesen: 4, "4", "4s", "4,5 s" → Zahl; Unsinn/negativ → Standard bzw. Untergrenze."""
     import re as _re
@@ -254,7 +270,7 @@ def rough_cut(pid: str, req: RoughCutRequest):
                     img = todo[key][0] if key in todo else tmpdir / "fehlt.png"
                     media = _as_media(appmod, img, f"Tafel_S{si}_E{ni}.png", cache, key)
                 v_clips.append({"id": uuid.uuid4().hex[:8], "mediaId": media["id"], "start": round(st, 3),
-                                "in": 0, "dur": round(dur, 3), "volume": 1})
+                                "in": 0, "dur": round(dur, 3), "volume": 1, "motion": _motion_for(shot, ni)})
                 st += dur
             scene_times.append({"id": sc["id"], "start": round(t, 3), "dauer": round(scene_len, 3)})
             t += scene_len

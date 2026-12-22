@@ -25,6 +25,9 @@ Regeln:
 - [x] 11. Code-Review aller Module, Fehlerbehandlung, Aufräumen
 - [x] 12. Kinder-Test der Oberfläche: jede Station mit Screenshot prüfen, Texte vereinfachen
 
+- [x] 13. Animation: Kamerabewegung aus dem Storyboard auf Standbildern (Vorschau = Export)
+- [ ] 14. Geräusche/Atmo je Szene (Regen, Wind, Stadt) offline erzeugen
+
 ## Protokoll
 
 - 20:20 Plan erstellt. Läuft: Dramaturg, Casting, Szenenbild, Art-Direktorin (parallel).
@@ -73,3 +76,6 @@ Regeln:
 - 15:00 Kinder-Test (Screenshots aller Stationen, Agent brach 2× mit Verbindungsfehler ab → selbst gemacht):
   Veröffentlichen ohne sinnlosen Agenten-Knopf, dafür 🚀 Ein-Klick-Film; Videoliste nur noch vom aktuellen Projekt;
   veraltete erzeugte Medien (alte Tafeln/Aufnahmen/Musik) werden automatisch entfernt – Medienliste 128 → 49. Tests 23/23.
+- 15:40 **Animation / Kamerabewegung**: 7 Bewegungen (Zoom rein/raus, Fahrt, Ruhig, Schwenk links/rechts, Wackeln) –
+  Rohschnitt übernimmt sie aus dem Storyboard („Schwenk“, „Fahrt“, „Handkamera“ …), im Editor je Bild umschaltbar,
+  Vorschau und Export rechnen mit denselben Formeln. Eigenschaften-Feld lief rechts über → behoben. Tests 24/24.

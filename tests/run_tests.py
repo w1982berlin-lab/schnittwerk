@@ -325,6 +325,24 @@ def _export_wait(pid, quality="vorschau"):
 
 
 @test
+def kamerabewegungen():
+    from server import export as ex
+    from server.roughcut import _motion_for
+    assert [_motion_for({"bewegung": b}, 1) for b in ("Schwenk", "Fahrt", "Zoom", "Handkamera", "Steht still", "")] == \
+        ["pan_lr", "push", "zoom_in", "shake", "still", "zoom_in"]
+    assert _motion_for({"bewegung": "Schwenk"}, 2) == "pan_rl"
+    assert all("," not in "".join(ex.motion_expr(m, 90, 30)) for m in ex.MOTIONS)   # Komma würde Filter trennen
+    pid = CTX["pid"]
+    p = call("GET", f"/api/projects/{pid}")
+    v1 = next(t for t in p["tracks"] if t["id"] == "V1")
+    for c, mo in zip(v1["clips"], ("shake", "pan_rl", "push")):
+        c["motion"] = mo
+    call("PUT", f"/api/projects/{pid}", p)
+    _, j, path = _export_wait(pid)
+    path.unlink(missing_ok=True)
+
+
+@test
 def videos_je_projekt_und_aufraeumen():
     pid = CTX["pid"]
     mine = {f["name"] for f in call("GET", f"/api/exports?projekt={pid}")}

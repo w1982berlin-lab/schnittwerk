@@ -92,8 +92,29 @@ def build_ass(text_clips: list[tuple[dict, float]], w: int, h: int, scale: float
     return "\n".join(lines) + "\n"
 
 
-SEG_VERSION = "seg3"
+SEG_VERSION = "seg4"
 SEG_DIR = ROOT / "cache" / "segments"
+
+
+MOTIONS = ("zoom_in", "zoom_out", "push", "still", "pan_lr", "pan_rl", "shake")
+
+
+def motion_expr(motion: str, frames: int, fps: int) -> tuple[str, str, str]:
+    """Kamerabewegung auf Standbild → (Zoom, Position x 0..1, Position y 0..1) als FFmpeg-Ausdrücke.
+    Gleiche Formeln wie die Vorschau in web/app.js (motionAt). Keine Kommas (Filtertrenner!)."""
+    p = f"(in/{max(1, frames - 1)})"
+    e = f"({p}*{p}*(3-2*{p}))"                       # weich anfahren und abbremsen
+    sec = f"(in/{fps})"
+    table = {
+        "zoom_in": (f"(1+0.10*{p})", "0.5", "0.5"),
+        "zoom_out": (f"(1.10-0.10*{p})", "0.5", "0.5"),
+        "push": (f"(1+0.16*{e})", "0.5", "0.5"),
+        "still": (f"(1.02+0.02*{p})", "0.5", "0.5"),
+        "pan_lr": ("1.12", e, "0.5"),
+        "pan_rl": ("1.12", f"(1-{e})", "0.5"),
+        "shake": ("1.06", f"(0.5+0.25*sin({sec}*5.1)+0.1*sin({sec}*11.3))", f"(0.5+0.25*sin({sec}*4.3+1))"),
+    }
+    return table.get(motion, table["zoom_in"])
 
 
 def _seg_key(*parts) -> str:
@@ -177,13 +198,14 @@ def build_plan(project: dict, media: dict, quality: str, out: Path, workdir: Pat
             fit = (f"scale={W}:{H}:force_original_aspect_ratio=decrease,"
                    f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1")
             if m["kind"] == "image":
-                zoom_in = ci % 2 == 0                  # abwechselnd rein/raus (wie in der Vorschau)
-                z = f"(1+0.10*in/{frames})" if zoom_in else f"(1.10-0.10*in/{frames})"
-                mx, my = f"(W*(1-1/{z})/2)", f"(H*(1-1/{z})/2)"
-                vf = (f"{fit},format=yuv420p,"     # Ken-Burns per Perspektive direkt in Zielgröße
-                      f"perspective=x0='{mx}':y0='{my}':x1='W-{mx}':y1='{my}':x2='{mx}':y2='H-{my}':"
-                      f"x3='W-{mx}':y3='H-{my}':interpolation=linear:eval=frame:sense=source,format={pix}")
-                key = _seg_key("img", sig, frames, W, H, fps, zoom_in, alpha, q["seg_crf"])
+                motion = c.get("motion") or ("zoom_in" if ci % 2 == 0 else "zoom_out")   # Standard: abwechselnd rein/raus
+                z, fx, fy = motion_expr(motion, frames, fps)
+                ox, oy = f"(W*(1-1/{z})*{fx})", f"(H*(1-1/{z})*{fy})"      # linke obere Ecke des Bildausschnitts
+                ww, hh = f"(W/{z})", f"(H/{z})"
+                vf = (f"{fit},format=yuv420p,"     # Kamerabewegung per Perspektive direkt in Zielgröße
+                      f"perspective=x0='{ox}':y0='{oy}':x1='{ox}+{ww}':y1='{oy}':x2='{ox}':y2='{oy}+{hh}':"
+                      f"x3='{ox}+{ww}':y3='{oy}+{hh}':interpolation=linear:eval=frame:sense=source,format={pix}")
+                key = _seg_key("img", sig, frames, W, H, fps, motion, alpha, q["seg_crf"])
                 files.append(add_segment(key, ["-loop", "1", "-framerate", str(fps), "-i", str(src)], vf, frames, alpha))
             else:
                 t_in = float(c.get("in", 0))

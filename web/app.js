@@ -229,6 +229,26 @@ async function deleteMedia(m) {
   } catch (e) { toast(e.message, true); }
 }
 
+/** Bewegung eines Standbilds zum Zeitpunkt sec (ab Clip-Anfang): Zoom z, Ausschnitt-Position fx/fy (0..1). */
+const MOTION_NAMES = { zoom_in: '🔍 Zoom rein', zoom_out: '🔭 Zoom raus', push: '🎥 Fahrt', still: '🧊 Ruhig',
+  pan_lr: '➡️ Schwenk', pan_rl: '⬅️ Schwenk', shake: '📳 Wackeln' };
+function motionAt(clip, index, sec) {
+  const fps = S.project?.fps || 30;
+  const frames = Math.max(1, Math.round(clip.dur * fps));
+  const p = clamp(Math.round(sec * fps) / Math.max(1, frames - 1), 0, 1);
+  const e = p * p * (3 - 2 * p);
+  const motion = clip.motion || (index % 2 === 0 ? 'zoom_in' : 'zoom_out');
+  switch (motion) {
+    case 'zoom_out': return { z: 1.10 - 0.10 * p, fx: 0.5, fy: 0.5 };
+    case 'push': return { z: 1 + 0.16 * e, fx: 0.5, fy: 0.5 };
+    case 'still': return { z: 1.02 + 0.02 * p, fx: 0.5, fy: 0.5 };
+    case 'pan_lr': return { z: 1.12, fx: e, fy: 0.5 };
+    case 'pan_rl': return { z: 1.12, fx: 1 - e, fy: 0.5 };
+    case 'shake': return { z: 1.06, fx: 0.5 + 0.25 * Math.sin(sec * 5.1) + 0.1 * Math.sin(sec * 11.3), fy: 0.5 + 0.25 * Math.sin(sec * 4.3 + 1) };
+    default: return { z: 1 + 0.10 * p, fx: 0.5, fy: 0.5 };
+  }
+}
+
 function uploadFile(file, onProgress) {
   return new Promise((resolve, reject) => {
     const fd = new FormData();
@@ -705,6 +725,12 @@ function renderProps() {
       <label class="field">Position senkrecht <input id="propY" type="range" min="0" max="100" value="${st.y}"></label>
       <label class="toggle"><input id="propBox" type="checkbox" ${st.box ? 'checked' : ''}> Hintergrund-Box</label>`;
   }
+  if (kind === 'image') {
+    const tr = trackOf(c.id);
+    const cur = c.motion || (tr && tr.clips.indexOf(c) % 2 === 1 ? 'zoom_out' : 'zoom_in');
+    html += `<div class="field">Bewegung<div class="motion-chips">${Object.entries(MOTION_NAMES).map(([k, v]) =>
+      `<button type="button" class="mchip${cur === k ? ' on' : ''}" data-m="${k}">${v}</button>`).join('')}</div></div>`;
+  }
   if (m) {
     html += `<div class="empty" style="margin-top:12px">Original: ${m.width ? m.width + '×' + m.height + ' · ' : ''}${m.duration ? fmtTime(m.duration) : 'Standbild'}</div>`;
   }
@@ -726,6 +752,12 @@ function renderProps() {
   bind('propX', (i) => { c.style.x = +i.value; });
   bind('propY', (i) => { c.style.y = +i.value; });
   bind('propBox', (i) => { c.style.box = i.checked; });
+  box.querySelectorAll('.mchip').forEach((btn) => btn.addEventListener('click', () => {
+    c.motion = btn.dataset.m;
+    if (propsSnap && propsSnap !== snapshot()) { pushUndo(propsSnap); propsSnap = snapshot(); }
+    box.querySelectorAll('.mchip').forEach((x) => x.classList.toggle('on', x === btn));
+    liveUpdate();
+  }));
 }
 
 function liveUpdate() {
@@ -854,10 +886,10 @@ function syncPreview(force = false) {
       if (showImg) {
         const url = '/media/' + encodeURIComponent(S.mediaById[clip.mediaId].file);
         if (L.img.dataset.src !== url) { L.img.dataset.src = url; L.img.src = url; }
-        // sanfte Bewegung für Standbilder (gleich wie im Export): abwechselnd rein/raus zoomen
-        const p = clamp((t - clip.start) / clip.dur, 0, 1);
-        const z = track.clips.indexOf(clip) % 2 === 0 ? 1 + 0.10 * p : 1.10 - 0.10 * p;
-        L.img.style.transform = `scale(${z.toFixed(4)})`;
+        // Kamerabewegung für Standbilder – gleiche Formeln wie der Export (server/export.py motion_expr)
+        const m = motionAt(clip, track.clips.indexOf(clip), t - clip.start);
+        const tx = -(m.fx - 0.5) * (1 - 1 / m.z) * 100, ty = -(m.fy - 0.5) * (1 - 1 / m.z) * 100;
+        L.img.style.transform = `scale(${m.z.toFixed(4)}) translate(${tx.toFixed(3)}%, ${ty.toFixed(3)}%)`;
       }
     } else if (track.kind === 'audio') {
       if (kind === 'audio') syncMediaElement(L.audio, clip, track, force);

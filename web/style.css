@@ -115,7 +115,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .field input:focus, .field textarea:focus { outline: none; border-color: var(--accent); }
 .field textarea { min-height: 70px; resize: vertical; }
-.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.field-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.field input, .field select { min-width: 0; width: 100%; box-sizing: border-box; }
 .prop-title { font-weight: 600; margin-bottom: 10px; word-break: break-all; }
 
 /* ---------- Zeitleiste ---------- */
@@ -200,3 +201,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(80px); background: var(--panel-2); border: 1px solid var(--line); padding: 8px 16px; border-radius: 8px; transition: transform .25s; z-index: 50; }
 .toast.show { transform: translateX(-50%) translateY(0); }
 .toast.error { border-color: var(--danger); color: var(--danger); }
+.motion-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.mchip { padding: 7px 10px; border-radius: 14px; border: 2px solid #34387a; background: var(--panel-2); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.mchip:hover { border-color: var(--accent); }
+.mchip.on { background: var(--accent); color: #04121a; border-color: var(--accent); box-shadow: 0 0 10px #1ff4ff66; }
