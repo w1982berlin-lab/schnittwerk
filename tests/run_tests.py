@@ -413,6 +413,25 @@ def titel_und_abspann():
 
 
 @test
+def titelbild():
+    """Titelbild: ohne echtes Filmbild Neon-Verlauf, PNG 1280×720, abrufbar; Logline auf 2 Zeilen gekürzt."""
+    from server.poster import poster_texts
+    t, lines, cast = poster_texts({"idee": {"titel": "X"}, "drehbuch": {"logline": "wort " * 60},
+                                   "figuren": [{"name": "Bahram (Baba)"}, {"name": "Leni"}]})
+    assert t == "X" and len(lines) == 2 and lines[1].endswith("…") and cast == "mit  Bahram  ·  Leni"
+    pid = CTX["pid"]
+    r = call("POST", f"/api/projects/{pid}/titelbild", {"by": "Test"})
+    assert r["ok"] and r["url"].startswith("/exports/") and call("GET", f"/api/projects/{pid}/titelbild")["url"] == r["url"]
+    body, headers = _raw(r["url"])
+    assert body[:8] == b"\x89PNG\r\n\x1a\n"
+    w, h = int.from_bytes(body[16:20], "big"), int.from_bytes(body[20:24], "big")
+    assert (w, h) == (1280, 720), (w, h)
+    from urllib.parse import unquote
+    CTX["titelbild"] = ROOT / "exports" / unquote(r["url"].split("/")[-1].split("?")[0])
+    assert CTX["titelbild"].is_file()
+
+
+@test
 def videos_je_projekt_und_aufraeumen():
     pid = CTX["pid"]
     mine = {f["name"] for f in call("GET", f"/api/exports?projekt={pid}")}
@@ -545,6 +564,7 @@ def ein_klick_film():
     assert not j["error"], j["error"]
     assert [s["state"] for s in j["steps"]] == ["fertig"] * len(j["steps"]) and len(j["steps"]) == 5, j["steps"]
     assert j["progress"] == 1.0 and j["file"]
+    assert (j.get("titelbild") or "").startswith("/exports/"), j          # Titelbild kommt automatisch mit
     path = ROOT / "exports" / Path(j["file"]).name
     try:
         from server import ffmpeg_tools as ff
@@ -580,6 +600,8 @@ def aufraeumen():
         call("DELETE", f"/api/media/{CTX['bild_media']}", expect=200)
     if CTX.get("ton_media"):
         call("DELETE", f"/api/media/{CTX['ton_media']}", expect=200)
+    if CTX.get("titelbild"):
+        CTX["titelbild"].unlink(missing_ok=True)
     call("DELETE", f"/api/projects/{pid}")
     assert not (ROOT / "projects" / f"{pid}.studio.json").exists()
     call("GET", f"/api/projects/{pid}/studio", expect=404)

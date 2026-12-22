@@ -1239,6 +1239,22 @@
       h('button', { class: 'big-btn pink', title: 'Stimmen, Schnitt, Musik und Video – alles neu in einem Rutsch', onclick: () => oneClick('vorschau') }, '🚀 Ein-Klick-Film'),
       h('button', { class: 'big-btn', onclick: () => startExport('vorschau') }, '⚡ Schnell-Video'),
       h('button', { class: 'big-btn gold', onclick: () => startExport('hd') }, '💎 HD-Video')));
+    // Titelbild (Poster / Vorschaubild für YouTube & Co.)
+    const posterImg = h('img', { class: 'poster-img', alt: 'Titelbild' });
+    const posterDl = h('a', { class: 'big-btn ghost small', download: 'titelbild.png', style: 'text-decoration:none', hidden: true }, '⬇ Herunterladen');
+    const showPoster = (url) => { posterImg.hidden = !url; posterDl.hidden = !url; if (url) { posterImg.src = url; posterDl.href = url.split('?')[0]; } };
+    const posterBtn = h('button', { class: 'big-btn gold small', onclick: async () => {
+      posterBtn.disabled = true; posterBtn.textContent = '🎨 Male …';
+      try { const r = await api('POST', `/api/projects/${ST.pid}/titelbild`, { by: 'Mensch' }); showPoster(r.url); notify('🖼️ Titelbild fertig!'); }
+      catch (e) { notify(e.message, true); }
+      posterBtn.disabled = false; posterBtn.textContent = '🖼️ Titelbild malen';
+    } }, '🖼️ Titelbild malen');
+    wrap.append(h('div', { class: 'card poster-card' },
+      h('div', { class: 'card-head' }, h('span', { class: 'num', text: '🖼️' }),
+        h('div', { style: 'flex:1;font-weight:800', text: 'Titelbild' }), posterBtn, posterDl),
+      posterImg));
+    showPoster(null);
+    api('GET', `/api/projects/${ST.pid}/titelbild`).then((r) => showPoster(r.url)).catch(() => {});
     const list = h('div');
     wrap.append(list);
     api('GET', `/api/exports?projekt=${encodeURIComponent(ST.pid)}`).then((files) => {

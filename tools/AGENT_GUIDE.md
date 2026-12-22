@@ -85,6 +85,10 @@ eine Abspann-Tafel (7 s, Clip mit `abspann: true`) mit allen Figuren + Stimmen. 
 `{"quality": "vorschau"|"hd", "by": "<Name>"}` (Feld heißt `quality`, nicht `qualitaet`!) macht nacheinander
 Besetzung → Stimmen → Rohschnitt → Musik → Video. Fortschritt: `GET` auf dieselbe Adresse (`running`, `steps`, `file`).
 
+**Titelbild** – `POST /api/projects/<id>/titelbild {"by": "<Name>"}` malt das Poster (Titel aus `idee.titel`,
+Text aus `drehbuch.logline`, Hintergrund = erstes echtes Bild im Film). Eine gute, kurze Logline (≤ 110 Zeichen)
+macht das Titelbild schöner.
+
 **qualitaet** – kein eigener Bereich: der Prüfer gibt je Abteilung eine `pruefung` ab (1–10, Notizen, bestanden ab 8).
 
 - `id`s: kurze Kleinbuchstaben-Kennungen, z. B. `fig_mira`, `ort_dach`, `sz1`, `sz1_z3`, `sh_01`.

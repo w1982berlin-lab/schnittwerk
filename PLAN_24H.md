@@ -30,6 +30,8 @@ Regeln:
 - [x] 15. Übergänge: Ab-/Aufblenden zwischen Szenen (Rohschnitt automatisch, Editor-Knöpfe, Vorschau = Export)
 - [x] 16. Titel am Anfang + Abspann (Figuren, Stimmen, Team) automatisch im Rohschnitt
 - [x] 17. Cutterin-Feinschliff: Bildwechsel in Sprechpausen statt mitten im Satz
+- [x] 18. Titelbild (Poster/Vorschaubild) in „Veröffentlichen“, automatisch beim Ein-Klick-Film
+- [ ] 19. Prüfer-Hinweise umsetzen: sehr kurze Wörter langsamer (tempo 0.85), Orte-Prompts (Klebestreifen, „kein Grün“)
 
 ## Protokoll
 
@@ -101,3 +103,6 @@ Regeln:
 - 15:33 **Schnitt in Sprechpausen**: liegt ein Bildwechsel mitten in einem Satz, schiebt der Rohschnitt ihn in die
   nächste Pause (max. 1,5 s, jede Einstellung ≥ 1 s, Szenengrenzen fest). Echter Film: vorher 4 Schnitte mitten im
   Satz, jetzt 0. Neuer Test → 27/27.
+- 15:41 **Titelbild**: Knopf 🖼️ „Titelbild malen“ in Veröffentlichen (Vorschau + Herunterladen), 1280×720:
+  echtes Filmbild als Hintergrund, sonst Neon-Verlauf mit mittigem Textblock; Titel, Logline (max. 2 Zeilen),
+  Figuren. Ein-Klick-Film malt es automatisch mit. HD-Film mit sauberen Schnitten fertig. Tests 28/28.

@@ -201,6 +201,11 @@ def _worker(pid: str, req: OneClickRequest, job: dict) -> None:
             raise RuntimeError("Video: " + ej["error"])
         job["file"] = ej["file"]
         leave("video", ej["file"].rsplit("/", 1)[-1])
+        try:                                           # Titelbild gleich mitmachen (≈1 s) – Fehler hier stoppen den Film nicht
+            from .poster import make_poster, PosterRequest
+            job["titelbild"] = make_poster(pid, PosterRequest(by="Art-Direktorin"))["url"]
+        except Exception:
+            pass
         job["progress"] = 1.0
         job["seconds"] = round(time.time() - job["started"], 1)
         _log(pid, "Produzentin", "veroeffentlichen", f"🎉 Ein-Klick-Film fertig in {job['seconds']} s!")

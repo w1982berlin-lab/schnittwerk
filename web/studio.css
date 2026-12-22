@@ -231,3 +231,5 @@ dialog.oneclick .progress-fill { height: 100%; width: 0; background: linear-grad
 .shot-btns { display: flex; gap: 8px; margin-top: auto; }
 .shot-btns .big-btn { flex: none; }
 .shot-btns .big-btn:nth-child(2) { flex: 1; }
+.poster-img { display: block; width: 100%; max-width: 640px; margin: 10px auto 0; border-radius: 12px; box-shadow: 0 0 0 2px #1ff4ff44, 0 0 24px #ff3df233; }
+.poster-img[hidden] { display: none; }
