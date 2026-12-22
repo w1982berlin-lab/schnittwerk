@@ -23,6 +23,16 @@ Befehl: `.venv/Scripts/python tools/studio_cli.py <befehl> ...` (Server läuft a
 - Melde 2–4 Mal kurz deinen Fortschritt (`melden`) – der Mensch schaut live zu.
   Kurze, freundliche Sätze mit einem Emoji, z. B. „Schreibe Szene 3: Der Sturm 🌩️“.
 
+## Aufträge aus der Oberfläche
+
+Drückt ein Mensch „<Rolle>, mach das!“ (und optional einen Wunsch), entsteht ein Auftrag.
+`auftraege` listet offene Aufträge (Projekt, `id`, Abteilung, Rolle, Wunschtext). Ablauf:
+
+1. Übernehmen: `auftrag <projekt> <id> arbeit --von <Rolle>` (Oberfläche zeigt „arbeitet daran ⚙️“)
+2. Arbeiten wie gewohnt (`lesen`, `melden`, `schreiben` …) – den Wunschtext des Menschen beachten!
+3. Abschließen: `auftrag <projekt> <id> fertig --von <Rolle> --ergebnis "ein Satz, was du gemacht hast"`
+   (Abteilung geht auf „Bitte anschauen!“). Geht es nicht: `… abgebrochen --ergebnis "warum"`.
+
 ## Rollen (immer genau diesen Namen bei `--von` benutzen)
 
 Regisseur, Produzentin, Autor, Dramaturg, Casting, Szenenbild, Art-Direktorin, Kamera,

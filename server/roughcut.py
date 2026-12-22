@@ -245,8 +245,10 @@ def prune_generated(appmod, cache: dict, prefixes: tuple[str, ...]) -> int:
             try:
                 appmod.delete_media(mid)
                 removed += 1
-            except HTTPException:
-                pass                                   # schon weg
+            except HTTPException as exc:
+                if exc.status_code == 409:             # Windows: Datei gerade offen (z. B. im Browser-Player)
+                    continue                           # → bleibt im Cache, nächstes Mal neuer Versuch
+                # 404: schon weg
             del cache[key]
     return removed
 

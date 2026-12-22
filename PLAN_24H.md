@@ -21,7 +21,7 @@ Regeln:
 - [x] 7. Automatische Tests (API + Oberfläche), nach jeder Änderung laufen lassen
 - [x] 8. Prozess verkürzen: „Ein-Klick-Film“ (Idee → Rohschnitt in einem Durchlauf), Fortschrittsanzeige
 - [x] 9. Musik & Geräusche: eigene Musik importieren, automatische Lautstärke-Absenkung unter Dialog (Ducking)
-- [ ] 10. Auftrags-Wächter: Aufträge aus der Oberfläche werden automatisch vom Team erledigt
+- [x] 10. Auftrags-Wächter: Aufträge aus der Oberfläche werden automatisch vom Team erledigt
 - [x] 11. Code-Review aller Module, Fehlerbehandlung, Aufräumen
 - [x] 12. Kinder-Test der Oberfläche: jede Station mit Screenshot prüfen, Texte vereinfachen
 
@@ -151,3 +151,9 @@ Regeln:
 - 18:05 **Willkommen-Tour**: beim allerersten Start 3 große Bild-Schritte (💡 Idee → 🤖 Team arbeiten lassen →
   🚀 Ein-Klick-Film) + Hinweis auf ⏪ „Früher“; „Los geht's! 🎮“ schließt sie für immer, ❓ oben öffnet sie wieder.
   Im Browser geprüft (zeigen, schließen, wieder öffnen, keine JS-Fehler). Aufräum-Hinweis in Veröffentlichen geprüft.
+- 18:26 **Auftrags-Wächter end-to-end** (Punkt 10): Auftrag in der Oberfläche → Wächter meldet → Prüfer-Agent übernimmt
+  und meldet „fertig“. Regeln dafür in `tools/AGENT_GUIDE.md`. **Windows-Fehler behoben**: Ein-Klick brach ab, weil die
+  alte Musik noch im Player offen war und nicht gelöscht werden konnte. Jetzt: Datei zuerst löschen (kurz neu versuchen),
+  sonst klare Meldung „gerade geöffnet“ – der Eintrag bleibt, Aufräumen versucht es später wieder, der Film läuft weiter.
+  Film 2 mit Komponisten-Stimmung je Szene + Pocket-Stimme neu: `Zweiter KI-Film_2026-12-22_18-26-02_hd.mp4` (30 s, 5/5).
+  Tests 33/33 (neu: geoeffnete_datei_loeschen).

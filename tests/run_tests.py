@@ -385,6 +385,26 @@ def tafeln_mit_sonderzeichen_und_farsi():
 
 
 @test
+def geoeffnete_datei_loeschen():
+    """Windows: Medium, das gerade offen ist (Player), wird nicht halb gelöscht – klare Meldung, Eintrag bleibt."""
+    from server import ffmpeg_tools as ff
+    wav = Path(tempfile.gettempdir()) / "sw_test_offen.wav"
+    subprocess.run([ff.FFMPEG, "-y", "-v", "error", "-f", "lavfi", "-i", "sine=d=1", str(wav)], check=True)
+    m = call("POST", "/api/media/import", {"path": str(wav)})
+    wav.unlink(missing_ok=True)
+    target = ROOT / "media" / m["file"]
+    fh = open(target, "rb")                                   # wie ein Player, der die Datei offen hält
+    try:
+        if os.name == "nt":
+            call("DELETE", f"/api/media/{m['id']}", expect=409)
+            assert any(x["id"] == m["id"] for x in call("GET", "/api/media")) and target.exists()
+    finally:
+        fh.close()
+    call("DELETE", f"/api/media/{m['id']}", expect=200)
+    assert not target.exists() and not any(x["id"] == m["id"] for x in call("GET", "/api/media"))
+
+
+@test
 def zeitmaschine():
     """Jede Änderung merkt sich den alten Stand; Zurückholen klappt und ist selbst wieder rückgängig machbar."""
     pid = CTX["pid"]
