@@ -194,3 +194,6 @@ Regeln:
   erneutes Übernehmen überschreibt „Bitte anschauen!“ nicht. Neu: **„✖ Team stoppen“** in der Fortschrittsleiste (falls
   kein Team läuft, hängen Aufträge nicht ewig); abgebrochene zählen nicht mehr mit. Tests 35/35.
   (Hinweis: Testlauf dauerte länger, weil parallel die DCM-Tests einer anderen Sitzung liefen – CPU 92 %, nicht von mir.)
+- 19:29 **Abnahme-Kontrolle** (ohne Code-Änderung): alle 4 Filme × 14 Stationen im Browser durchgeklickt – jede Station
+  mit Inhalt, Zeitleisten vollständig (35–60 Clips), keine JS-Fehler; Farsi-Drehbuch zeigt persische Zeilen sauber
+  von rechts nach links. Keine offenen Aufträge, keine Test-Reste, Git sauber.
