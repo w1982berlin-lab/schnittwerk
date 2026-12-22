@@ -214,3 +214,12 @@ Regeln:
 - 19:29 **Abnahme-Kontrolle** (ohne Code-Änderung): alle 4 Filme × 14 Stationen im Browser durchgeklickt – jede Station
   mit Inhalt, Zeitleisten vollständig (35–60 Clips), keine JS-Fehler; Farsi-Drehbuch zeigt persische Zeilen sauber
   von rechts nach links. Keine offenen Aufträge, keine Test-Reste, Git sauber.
+- 20:23 **Ende des 24-Stunden-Arbeitsmodus.** Alle 31 Punkte erledigt, 35/35 Tests grün, alles committet und auf
+  GitHub. Keine offenen Aufträge. Wiederkehrender Arbeits-Auftrag gelöscht. Server läuft weiter auf Port 8765.
+
+## Empfehlungen für danach
+1. Echte Bilder: einen kostenlosen, lokalen Bildgenerator anbinden (z. B. Stable Diffusion auf dem eigenen PC) –
+   dann ersetzen echte Bilder die Platzhalter-Tafeln. Braucht eine gute Grafikkarte.
+2. Eine weibliche Farsi-Stimme mit freier Lizenz suchen (die vorhandene ist nur privat nutzbar).
+3. Einzel-Geräusche (Quietschen, Klingeln, Schritte) als freie Geräusch-Bibliothek ergänzen.
+4. Den Film mit Kindern ausprobieren und schauen, wo sie hängen bleiben.
