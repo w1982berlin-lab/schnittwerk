@@ -1402,6 +1402,30 @@
   showView(localStorage.getItem('sw.view') === 'editor' ? 'editor' : 'studio');
   setInterval(() => ST.data && renderFeed(), 30000);   // „vor x min“ aktuell halten
 
+  // ---------- Willkommen-Tour (beim ersten Start, danach über ❓)
+  function showTour() {
+    let dlg = document.getElementById('dlgTour');
+    if (!dlg) {
+      const step = (n, icon, title, text) => h('div', { class: 'tour-step' },
+        h('div', { class: 'tour-num', text: n }), h('div', { class: 'tour-icon', text: icon }),
+        h('b', { text: title }), h('p', { text: text }));
+      dlg = h('dialog', { id: 'dlgTour', class: 'oneclick tour' },
+        h('h2', { text: '🎬 Willkommen im Filmstudio!' }),
+        h('p', { class: 'dim', text: 'Du bist der Chef. Dein KI-Team hilft dir – so geht ein Film:' }),
+        h('div', { class: 'tour-steps' },
+          step('1', '💡', 'Idee', 'Schreib, worum es gehen soll – oder lass das Team eine Idee finden.'),
+          step('2', '🤖', 'Team arbeiten lassen', 'In jeder Station: „…, mach das!“ drücken, anschauen, ✅ Passt! Fertig.'),
+          step('3', '🚀', 'Ein-Klick-Film', 'Ein Knopf macht Stimmen, Schnitt, Musik und das fertige Video.')),
+        h('p', { class: 'tour-tip', text: '⏪ Etwas kaputt gemacht? In jeder Station holt „Früher“ die alte Version zurück.' }),
+        h('div', { class: 'oc-buttons' },
+          h('button', { class: 'big-btn gold', onclick: () => { localStorage.setItem('sw.tour', '1'); dlg.close(); } }, "Los geht's! 🎮")));
+      document.body.append(dlg);
+    }
+    if (!dlg.open) dlg.showModal();
+  }
+  $('#btnHelp')?.addEventListener('click', showTour);
+  if (!localStorage.getItem('sw.tour')) setTimeout(showTour, 600);
+
   window.studioOpen = (pid) => open(pid).catch((e) => notify('Studio: ' + e.message, true));
   window.Studio = { go, showView, state: ST };
 })();

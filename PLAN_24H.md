@@ -38,6 +38,7 @@ Regeln:
 - [x] 23. Film-Check 🎯: fertiges Video prüfen (Länge, Lautheit, Spitzen, schwarze/stille Löcher), automatisch im Ein-Klick
 - [x] 24. Zweiter Film als Gesamttest (Englisch + deutsche Untertitel), komplett durch Agenten-Team + Ein-Klick
 - [x] 25. Videos aufräumen: 🗑 je Video, 🧹 „ältere löschen“ (neueste 3 bleiben, mit Rückfrage)
+- [x] 26. Willkommen-Tour für Kinder (3 Bild-Schritte beim ersten Start, ❓ öffnet sie wieder)
 
 ## Protokoll
 
@@ -147,3 +148,6 @@ Regeln:
   Gefunden: Schluss + Abspann bekamen „spannende“ Musik → Abspann-Regel (nach spannend → fröhlich, nach traurig →
   ruhig) + Komponist setzt Sz.3 auf „magisch“. Film 1 final: `Erster KI-Film_2026-12-22_17-37-09_hd.mp4` (5/5).
   Neu: Videos löschen/aufräumen (Pfad-Schutz, nur .mp4, nicht während eines Exports). Tests 32/32.
+- 18:05 **Willkommen-Tour**: beim allerersten Start 3 große Bild-Schritte (💡 Idee → 🤖 Team arbeiten lassen →
+  🚀 Ein-Klick-Film) + Hinweis auf ⏪ „Früher“; „Los geht's! 🎮“ schließt sie für immer, ❓ oben öffnet sie wieder.
+  Im Browser geprüft (zeigen, schließen, wieder öffnen, keine JS-Fehler). Aufräum-Hinweis in Veröffentlichen geprüft.
