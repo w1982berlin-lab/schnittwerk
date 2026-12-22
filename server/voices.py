@@ -28,7 +28,8 @@ TTS_CACHE = ROOT / "cache" / "tts"
 TTS_CACHE.mkdir(parents=True, exist_ok=True)
 
 router = APIRouter()
-_render_jobs: dict[str, dict] = {}          # Projekt -> Fortschritt
+_render_jobs: dict[str, dict] = {}
+_start_lock = threading.Lock()          # Projekt -> Fortschritt
 _FARSI = re.compile(r"[\u0600-\u06FF]")
 
 DEFAULT_VOICE = {"de": "de_DE-thorsten-high", "en": "en_US-ryan-high", "fa": "fa_IR-amir-medium"}
@@ -107,10 +108,13 @@ def _pitch_shift(src: Path, dst: Path, semitones: float) -> None:
     """Tonhöhe verschieben (Halbtöne), Tempo bleibt gleich. +4…+6 klingt kindlich."""
     from . import ffmpeg_tools as ff
     ratio = 2 ** (semitones / 12)
+    part = dst.with_name(dst.stem + f".{threading.get_ident()}.part{dst.suffix}")
     r = ff._run([ff.FFMPEG, "-y", "-v", "error", "-i", str(src), "-af", f"rubberband=pitch={ratio:.5f}:formant=shifted",
-                 "-ar", "22050", "-ac", "1", str(dst)])
-    if r.returncode != 0 or not dst.exists():
+                 "-ar", "22050", "-ac", "1", str(part)])
+    if r.returncode != 0 or not part.exists():
+        part.unlink(missing_ok=True)
         raise RuntimeError("Tonhöhe ändern fehlgeschlagen: " + (r.stderr or "").strip()[-200:])
+    part.replace(dst)
 
 
 def line_plan(z: dict, cast: dict, figs: dict) -> dict:
@@ -175,7 +179,7 @@ def preview(req: Preview):
     if not out.exists():
         try:
             if pitch:
-                raw = out.with_suffix(".roh.wav")
+                raw = out.with_name(out.stem + f".{threading.get_ident()}.roh.wav")
                 _tts().synthesize(text, req.voice, raw, speed=req.speed)
                 try:
                     _pitch_shift(raw, out, pitch)
@@ -203,17 +207,24 @@ class RenderRequest(BaseModel):
 @router.post("/api/projects/{pid}/studio/stimmen/render")
 def render(pid: str, req: RenderRequest):
     """Vertont alle Dialogzeilen im Hintergrund. Fortschritt erscheint im Live-Verlauf."""
-    job = _render_jobs.get(pid)
-    if job and job["running"]:
-        return job
-    with studio._lock:
-        data = studio.load(pid)
+    with _start_lock:                      # Doppelklick: nur ein Aufnahme-Job je Projekt
+        job = _render_jobs.get(pid)
+        if job and job["running"]:
+            return job
+        _render_jobs[pid] = {"running": True, "done": 0, "total": 0, "errors": []}
+    try:
+        with studio._lock:
+            data = studio.load(pid)
+    except Exception:
+        _render_jobs.pop(pid, None)
+        raise
     lines = [(s, z) for s in data["drehbuch"].get("szenen", []) for z in s.get("zeilen", [])
              if z.get("figur_id") and _clean(z.get("text"))]
     if not lines:
+        _render_jobs.pop(pid, None)
         raise HTTPException(400, "Im Drehbuch gibt es noch keine Dialogzeilen.")
-    job = {"running": True, "done": 0, "total": len(lines), "errors": []}
-    _render_jobs[pid] = job
+    job = _render_jobs[pid]
+    job["total"] = len(lines)
     threading.Thread(target=_render_worker, args=(pid, req.by, job), daemon=True).start()
     return job
 
@@ -230,10 +241,10 @@ def _wav_duration(path: Path) -> float:
 
 
 def _render_worker(pid: str, by: str, job: dict) -> None:
-    tts = _tts()
-    outdir = TTS_CACHE / pid
-    outdir.mkdir(exist_ok=True)
     try:
+        tts = _tts()
+        outdir = TTS_CACHE / pid
+        outdir.mkdir(exist_ok=True)
         with studio._lock:
             data = studio.load(pid)
             studio._set_status(data, "stimmen", "arbeit", by)
@@ -252,7 +263,7 @@ def _render_worker(pid: str, by: str, job: dict) -> None:
                 out = outdir / f"{z['id']}_{h}.wav"
                 if not out.exists():
                     if plan["pitch"]:
-                        raw = outdir / f"{z['id']}_{h}.roh.wav"
+                        raw = outdir / f"{z['id']}_{h}.{threading.get_ident()}.roh.wav"
                         tts.synthesize(plan["text"], voice, raw, speed=plan["speed"])
                         try:
                             _pitch_shift(raw, out, plan["pitch"])
@@ -264,6 +275,7 @@ def _render_worker(pid: str, by: str, job: dict) -> None:
                 results[z["id"]] = {"url": f"/tts/{pid}/{out.name}", "duration": round(dur, 2), "hash": h,
                                     "voice": voice, "speed": plan["speed"], "pitch": plan["pitch"]}
             except Exception as exc:  # eine Zeile darf den Rest nicht stoppen
+                results.pop(z["id"], None)          # keinen alten Ton behalten, der den Fehler verdeckt
                 job["errors"].append(f"{figs.get(z['figur_id'], {}).get('name', '?')}: {exc}")
             job["done"] += 1
             if time.time() - last_report > 1.5 or job["done"] == job["total"]:

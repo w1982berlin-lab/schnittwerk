@@ -17,7 +17,7 @@ import time
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from . import export, roughcut, studio, voices
+from . import export, music, roughcut, studio, voices
 
 router = APIRouter()
 _jobs: dict[str, dict] = {}
@@ -26,6 +26,7 @@ STEPS = [
     {"id": "besetzung", "icon": "🎭", "name": "Stimmen verteilen"},
     {"id": "stimmen", "icon": "🎙️", "name": "Dialoge aufnehmen"},
     {"id": "rohschnitt", "icon": "✂️", "name": "Film schneiden"},
+    {"id": "musik", "icon": "🎵", "name": "Musik komponieren"},
     {"id": "video", "icon": "🎞️", "name": "Video rendern"},
 ]
 _RANK = {"high": 0, "medium": 1, "low": 2, "x_low": 3}
@@ -117,7 +118,7 @@ def _log(pid: str, by: str, dept: str, text: str) -> None:
 
 
 def _worker(pid: str, req: OneClickRequest, job: dict) -> None:
-    weights = {"besetzung": 0.02, "stimmen": 0.28, "rohschnitt": 0.15, "video": 0.55}
+    weights = {"besetzung": 0.02, "stimmen": 0.26, "rohschnitt": 0.13, "musik": 0.07, "video": 0.52}
     base = 0.0
 
     def enter(step_id: str):
@@ -154,11 +155,13 @@ def _worker(pid: str, req: OneClickRequest, job: dict) -> None:
         lines = [z for s in data["drehbuch"].get("szenen", []) for z in s.get("zeilen", [])
                  if z.get("figur_id") and voices._clean(z.get("text"))]
         if lines:
-            vjob = voices._render_jobs.get(pid)
-            while vjob and vjob["running"]:              # läuft schon eine Aufnahme? abwarten
+            while True:                                  # läuft schon eine Aufnahme? abwarten
+                with voices._start_lock:
+                    if not voices._render_jobs.get(pid, {}).get("running"):
+                        vjob = {"running": True, "done": 0, "total": len(lines), "errors": []}
+                        voices._render_jobs[pid] = vjob
+                        break
                 time.sleep(0.5)
-            vjob = {"running": True, "done": 0, "total": len(lines), "errors": []}
-            voices._render_jobs[pid] = vjob
             t = threading.Thread(target=voices._render_worker, args=(pid, "Sprecher-Regie", vjob), daemon=True)
             t.start()
             while t.is_alive():
@@ -173,8 +176,20 @@ def _worker(pid: str, req: OneClickRequest, job: dict) -> None:
         r = roughcut.rough_cut(pid, roughcut.RoughCutRequest(by="Cutterin"))
         leave("rohschnitt", f"{round(r['laenge'])} s, {r['einstellungen']} Einstellungen")
 
+        # 4) Musik (eigene Musik bleibt; „keine Musik“ wird respektiert)
+        enter("musik")
+        with studio._lock:
+            md = studio.load(pid).get("musik", {})
+        if md.get("eigene"):
+            leave("musik", "eigene Musik bleibt")
+        else:
+            res = music.compose(pid)
+            leave("musik", "aus" if res.get("aus") else "komponiert")
+
         # 4) Video
         enter("video")
+        while export._jobs.get(pid, {}).get("running"):   # läuft schon ein Export? erst fertig werden lassen
+            time.sleep(0.5)
         ej = export.start_export(pid, export.ExportRequest(quality=req.quality, by="Produzentin"))
         while True:
             ej = export._jobs.get(pid, ej)

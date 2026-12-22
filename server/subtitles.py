@@ -98,6 +98,8 @@ def apply_language(pid: str, req: ApplyRequest):
         if req.lang is not None:
             data.setdefault("untertitel", {})["im_film"] = req.lang
         lang = data.get("untertitel", {}).get("im_film", "original")
+        if lang not in LANGS:
+            lang = "original"
         changed = 0
         for t in project["tracks"]:
             if t["kind"] != "text":

@@ -157,6 +157,8 @@ def put_section(pid: str, section: str, req: SectionUpdate):
         raise HTTPException(400, f"Status muss einer von {STATUSES} sein")
     with _lock:
         data = load(pid)
+        if section == "stimmen":            # Aufnahmen (zeilen) verwaltet nur der Server – nie mit alter Kopie überschreiben
+            req.data = {**req.data, "zeilen": data.get("stimmen", {}).get("zeilen", {})}
         data[section] = req.data
         is_human = req.by.lower() in ("mensch", "du", "")
         if req.status:

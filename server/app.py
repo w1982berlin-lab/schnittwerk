@@ -28,6 +28,7 @@ from . import roughcut
 from . import export
 from . import subtitles
 from . import oneclick
+from . import music
 
 ROOT = Path(__file__).resolve().parent.parent
 MEDIA_DIR = ROOT / "media"
@@ -56,6 +57,7 @@ app.include_router(roughcut.router)
 app.include_router(export.router)
 app.include_router(subtitles.router)
 app.include_router(oneclick.router)
+app.include_router(music.router)
 
 
 # ---------------------------------------------------------------- Hilfen
@@ -315,11 +317,23 @@ def save_project(project_id: str, project: dict):
         raise HTTPException(404, "Projekt nicht gefunden")
     with _lock:
         current = _read_json(path, {})
+        cur_v = int(current.get("version", 0))
+        if "version" in project and int(project.get("version") or 0) != cur_v:
+            # Jemand (Team/Agent) hat inzwischen gespeichert → nicht still überschreiben
+            raise HTTPException(409, "Der Schnitt wurde inzwischen vom Team geändert – bitte neu laden.")
         project["id"] = project_id
-        project["version"] = int(current.get("version", 0)) + 1
+        project["version"] = cur_v + 1
         project["modified"] = time.time()
         _write_json(path, project)
     return {"ok": True, "version": project["version"]}
+
+
+@app.get("/api/projects/{project_id}/version")
+def project_version(project_id: str):
+    path = _project_path(project_id)
+    if not path.exists():
+        raise HTTPException(404, "Projekt nicht gefunden")
+    return {"version": int(_read_json(path, {}).get("version", 0))}
 
 
 @app.delete("/api/projects/{project_id}")

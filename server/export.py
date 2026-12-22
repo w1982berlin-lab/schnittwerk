@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -33,6 +34,11 @@ EXPORT_DIR.mkdir(exist_ok=True)
 
 router = APIRouter()
 _jobs: dict[str, dict] = {}
+_start_lock = threading.Lock()
+
+
+def _running_any() -> bool:
+    return any(j.get("running") for j in _jobs.values())
 
 QUALITY = {
     "vorschau": {"scale": 0.5, "crf": 28, "preset": "veryfast", "abr": "128k", "seg_crf": 16},
@@ -129,7 +135,12 @@ def build_plan(project: dict, media: dict, quality: str, out: Path, workdir: Pat
 
     def add_segment(key: str, cmd_in: list[str], vf: str, frames: int, alpha: bool) -> Path:
         path = SEG_DIR / f"{key}.mkv"
-        if key not in segments and not path.exists():
+        if path.exists():
+            try:
+                os.utime(path)                      # frisch halten: Aufräumen löscht nur lange Unbenutztes
+            except OSError:
+                pass
+        elif key not in segments:
             segments[key] = {"out": path, "frames": frames,
                              "cmd": [*base_cmd, *cmd_in, "-vf", vf, "-frames:v", str(frames), "-an",
                                      *_seg_codec(alpha, q), "-r", str(fps)]}
@@ -199,8 +210,8 @@ def build_plan(project: dict, media: dict, quality: str, out: Path, workdir: Pat
         is_music = ti > 0 and track.get("duck", True)
         for c in track["clips"]:
             m = media.get(c.get("mediaId"))
-            if not m:
-                continue
+            if not m or not (ROOT / "media" / m["file"]).is_file():
+                continue                            # Datei fehlt → Clip überspringen statt Export abbrechen
             start, dur = float(c["start"]), float(c["dur"])
             audio_inputs += ["-ss", f"{float(c.get('in', 0)):.3f}", "-t", f"{dur:.3f}", "-vn",
                              "-i", str(ROOT / "media" / m["file"])]
@@ -347,23 +358,28 @@ def start_export(pid: str, req: ExportRequest):
     from . import app as appmod
     if not ff.FFMPEG:
         raise HTTPException(500, "FFmpeg fehlt.")
-    job = _jobs.get(pid)
-    if job and job["running"]:
-        return job
-    project = appmod.get_project(pid)
-    media = {m["id"]: m for m in appmod._load_media()}
-    stamp = time.strftime("%Y-%m-%d_%H-%M")
-    out = EXPORT_DIR / f"{_safe(project['name'])}_{stamp}_{req.quality}.mp4"
-    workdir = Path(tempfile.mkdtemp(prefix="sw_export_"))
-    try:
-        plan = build_plan(project, media, req.quality, out, workdir)
-    except Exception:
-        shutil.rmtree(workdir, ignore_errors=True)
-        raise
-    job = {"id": uuid.uuid4().hex[:8], "running": True, "progress": 0.0, "file": None, "error": None,
-           "duration": round(plan["duration"], 2), "quality": req.quality, "started": time.time(),
-           "segments_new": len(plan["segments"])}
-    _jobs[pid] = job
+    if req.quality not in QUALITY:
+        raise HTTPException(400, "Qualität muss vorschau oder hd sein.")
+    with _start_lock:                           # Doppelklick: nur ein Export je Projekt
+        job = _jobs.get(pid)
+        if job and job["running"]:
+            return job
+        project = appmod.get_project(pid)
+        media = {m["id"]: m for m in appmod._load_media()}
+        stamp = time.strftime("%Y-%m-%d_%H-%M-%S")
+        out = EXPORT_DIR / f"{_safe(project['name'])}_{stamp}_{req.quality}.mp4"
+        if not _running_any():
+            _clean_segment_cache()              # nur aufräumen, wenn kein anderer Export Zwischenclips braucht
+        workdir = Path(tempfile.mkdtemp(prefix="sw_export_"))
+        try:
+            plan = build_plan(project, media, req.quality, out, workdir)
+        except Exception:
+            shutil.rmtree(workdir, ignore_errors=True)
+            raise
+        job = {"id": uuid.uuid4().hex[:8], "running": True, "progress": 0.0, "file": None, "error": None,
+               "duration": round(plan["duration"], 2), "quality": req.quality, "started": time.time(),
+               "segments_new": len(plan["segments"])}
+        _jobs[pid] = job
     threading.Thread(target=_run, args=(pid, plan, job, req.by), daemon=True).start()
     return job
 
@@ -404,7 +420,6 @@ def _run(pid, plan, job, by):
     _studio_log(pid, "Produzentin", f"Film wird gerendert ({job['quality']}) 🎞️", "arbeit")
     out = plan["out"]
     try:
-        _clean_segment_cache()
         run_plan(plan, lambda f: job.__setitem__("progress", round(min(0.99, f), 3)))
         job["progress"] = 1.0
         job["file"] = f"/exports/{out.name}"

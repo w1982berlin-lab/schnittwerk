@@ -54,7 +54,7 @@
     bilder: { soon: 'Schritt 6', what: 'Für jede Einstellung wird ein Bild gemalt – mit deinen Figuren an deinen Orten.' },
     animation: { soon: 'Schritt 6', what: 'Die gemalten Bilder fangen an, sich zu bewegen.' },
     stimmen: { what: 'Jede Figur bekommt ihre eigene Stimme – auf Deutsch, Englisch oder Farsi.', tip: 'Klick auf ▶ und hör dir die Stimme an. Passt sie zur Figur?' },
-    musik: { soon: 'Schritt 5', what: 'Passende Musik und Geräusche (Schritte, Wind, Türen …) für jede Szene.' },
+    musik: { what: 'Passende Musik und Geräusche (Schritte, Wind, Türen …) für jede Szene.' },
     schnitt: { what: 'Hier wird alles zu einem Film zusammengeschnitten.' },
     untertitel: { what: 'Untertitel in allen Sprachen – Farsi natürlich von rechts nach links.' },
     qualitaet: { what: 'Der Prüfer schaut sich jede Abteilung an und gibt Punkte.', tip: 'Unter 8 Punkten wird nachgebessert.' },
@@ -174,16 +174,18 @@
     try {
       const v = await api('GET', `/api/projects/${ST.pid}/studio/version`);
       if (v.version === ST.version) return;
+      if (editing()) { ST.pendingRemote = true; return; }   // beim Tippen nicht neu laden – sonst geht Getipptes verloren
       await reload();
-      renderSide();
-      if (editing()) ST.pendingRemote = true;   // nicht beim Tippen stören
-      else renderMain();
+      renderAll();
     } catch { /* Server kurz weg – nächster Versuch */ }
   }
 
   document.addEventListener('focusout', () => {
     setTimeout(() => {
-      if (ST.pendingRemote && !editing()) { ST.pendingRemote = false; renderMain(); }
+      if (ST.pendingRemote && !editing() && !Object.keys(ST.saveTimers).length) {
+        ST.pendingRemote = false;
+        reload().then(renderAll).catch(() => {});
+      }
     }, 120);
   });
 
@@ -191,8 +193,9 @@
     clearTimeout(ST.saveTimers[sec]);
     ST.saveTimers[sec] = setTimeout(async () => {
       try {
+        const before = ST.version;
         const r = await api('PUT', `/api/projects/${ST.pid}/studio/${sec}`, { data: ST.data[sec], by: 'Mensch' });
-        ST.version = r.version;
+        if (r.version === before + 1) ST.version = r.version;   // sonst gab es fremde Änderungen → beim nächsten Abgleich laden
         if (ST.data.depts[sec]?.status === 'offen') { ST.data.depts[sec].status = 'arbeit'; renderSide(); }
       } catch (e) { notify('Speichern fehlgeschlagen: ' + e.message, true); }
       delete ST.saveTimers[sec];
@@ -405,6 +408,7 @@
       qualitaet: renderReviews,
       stimmen: renderVoices,
       untertitel: renderSubtitles,
+      musik: renderMusic,
       veroeffentlichen: renderPublish,
     }[id];
     if (content) wrap.append(content());
@@ -830,14 +834,14 @@
           h('div', { class: 'f' }, h('span', { text: '⏩ Tempo' }), speeds),
           h('div', { class: 'f' }, h('span', { text: '🎚️ Stimmhöhe' }), pitches)),
         btn,
-        lines.length && h('div', { class: 'lines', style: 'margin-top:12px' },
+        lines.length ? h('div', { class: 'lines', style: 'margin-top:12px' },
           ...lines.map((z) => h('div', { class: 'feed-item' },
             recorded[z.id]
               ? h('button', { class: 'tool-btn', text: '▶', title: 'Abspielen', onclick: () => play(recorded[z.id].url) })
               : h('span', { class: 'tool-btn', style: 'display:grid;place-items:center;opacity:.4', text: '·', title: 'Noch nicht aufgenommen' }),
             h('div', { dir: 'auto', style: 'flex:1' }, h('span', { class: 'dim', text: `Szene ${z.sceneNo} · ` }), z.text,
               z.gefuehl ? h('span', { class: 'dim', text: `  (${z.gefuehl})` }) : null,
-              sayInput(z)))))));
+              sayInput(z))))) : null));
     }
     return wrap;
   }
@@ -901,6 +905,87 @@
         if (typeof S !== 'undefined' && S.project?.id === ST.pid) { await openProject(ST.pid); await loadMedia(); }
       }
     }, 700);
+  }
+
+  // ---------- Musik
+  const MOODS = [['froehlich', '😊 Fröhlich'], ['ruhig', '😌 Ruhig'], ['traurig', '😢 Traurig'],
+    ['spannend', '😱 Spannend'], ['magisch', '✨ Magisch'], ['keine', '🔇 Still']];
+  const VOLUMES = [[0.25, '🔈 Leise'], [0.45, '🔉 Mittel'], [0.7, '🔊 Laut']];
+
+  function chipRow(list, current, onPick) {
+    const row = h('div', { class: 'chips' });
+    for (const [val, label] of list) {
+      row.append(h('span', {
+        class: 'chip big' + (current === val ? ' on' : ''), text: label,
+        onclick: (e) => { row.querySelectorAll('.chip').forEach((x) => x.classList.remove('on')); e.target.classList.add('on'); onPick(val); },
+      }));
+    }
+    return row;
+  }
+
+  function renderMusic() {
+    const wrap = h('div');
+    const md = (ST.data.musik ||= {});
+    const scenes = ST.data.drehbuch.szenen || [];
+    if (!scenes.length) {
+      wrap.append(h('div', { class: 'empty-big' }, h('span', { class: 'e-icon', text: '📜' }), 'Zuerst braucht es ein Drehbuch mit Szenen.'));
+      return wrap;
+    }
+    const compose = async (e, newVersion) => {
+      const b = e.currentTarget;
+      b.disabled = true;
+      const old = b.textContent;
+      b.textContent = '🎼 Komponist schreibt …';
+      try {
+        if (newVersion) { md.version = (md.version || 0) + 1; md.eigene = false; }
+        md.aus = false;
+        clearTimeout(ST.saveTimers.musik);
+        delete ST.saveTimers.musik;
+        await api('PUT', `/api/projects/${ST.pid}/studio/musik`, { data: md, by: 'Mensch' });
+        await api('POST', `/api/projects/${ST.pid}/studio/musik/komponieren`, { by: 'Komponist' });
+        await reload();
+        renderAll();
+        notify('🎵 Musik ist fertig – hör mal rein!');
+      } catch (err) { notify(err.message, true); }
+      b.disabled = false;
+      b.textContent = old;
+    };
+    const fileIn = h('input', { type: 'file', accept: 'audio/*', hidden: true });
+    fileIn.addEventListener('change', async () => {
+      const f = fileIn.files[0];
+      if (!f) return;
+      try {
+        notify('📁 Lade Musik hoch …');
+        const item = await uploadFile(f);               // aus app.js
+        await api('POST', `/api/projects/${ST.pid}/studio/musik/eigene`, { media_id: item.id, by: 'Mensch' });
+        await reload();
+        renderAll();
+        notify('🎵 Deine Musik ist im Film!');
+      } catch (err) { notify(err.message, true); }
+    });
+    wrap.append(h('div', { class: 'card' },
+      h('div', { class: 'card-head' }, h('span', { class: 'num', text: '🎼' }),
+        h('div', { style: 'flex:1;font-size:19px;font-weight:800', text: md.eigene ? 'Deine eigene Musik läuft im Film' : 'Der Komponist schreibt Musik für jede Szene' })),
+      md.datei ? h('audio', { src: md.datei, controls: true, preload: 'none', style: 'width:100%;margin:6px 0 12px' }) : null,
+      h('div', { style: 'display:flex;gap:12px;flex-wrap:wrap' },
+        h('button', { class: 'big-btn gold small', onclick: (e) => compose(e, false) }, md.datei ? '🎵 Neu komponieren' : '🎵 Musik machen!'),
+        md.datei && h('button', { class: 'big-btn pink small', onclick: (e) => compose(e, true) }, '🎲 Andere Melodie'),
+        h('button', { class: 'big-btn ghost small', onclick: () => fileIn.click() }, '📁 Eigene Musik'),
+        fileIn),
+      h('div', { class: 'f', style: 'margin-top:14px' }, h('span', { text: 'Wie laut?' }),
+        chipRow(VOLUMES, md.lautstaerke ?? 0.45, (v) => { md.lautstaerke = v; save('musik'); })),
+      h('p', { class: 'dim', text: '💡 Wenn jemand spricht, wird die Musik automatisch leiser.' })));
+
+    const chosen = (md.szenen ||= {});
+    const planned = md.geplant || {};
+    scenes.forEach((sc, i) => {
+      wrap.append(h('div', { class: 'card' },
+        h('div', { class: 'card-head' }, h('span', { class: 'num', text: String(i + 1) }),
+          h('div', { style: 'flex:1' }, h('div', { style: 'font-weight:800;font-size:18px', text: sc.titel || `Szene ${i + 1}` }),
+            h('div', { class: 'dim', text: (sc.handlung || '').slice(0, 140) + ((sc.handlung || '').length > 140 ? ' …' : '') }))),
+        chipRow(MOODS, chosen[sc.id] || planned[sc.id] || '', (v) => { chosen[sc.id] = v; save('musik'); })));
+    });
+    return wrap;
   }
 
   // ---------- Untertitel
@@ -980,8 +1065,9 @@
     if (!ST.saveTimers[sec]) return;
     clearTimeout(ST.saveTimers[sec]);
     delete ST.saveTimers[sec];
+    const before = ST.version;
     const r = await api('PUT', `/api/projects/${ST.pid}/studio/${sec}`, { data: ST.data[sec], by: 'Mensch' });
-    ST.version = r.version;
+    if (r.version === before + 1) ST.version = r.version;
   }
 
   // ---------- Export / Veröffentlichen

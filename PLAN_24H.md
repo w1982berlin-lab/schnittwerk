@@ -12,7 +12,7 @@ Regeln:
 
 ## Backlog (Reihenfolge = Priorität)
 
-- [ ] 1. Film „Das Wort für Grün“ fertig planen: Dramaturg-Schleife → Autor überarbeitet → Kamera (Storyboard) → Prüfer
+- [x] 1. Film „Das Wort für Grün“ fertig planen: Dramaturg-Schleife → Autor überarbeitet → Kamera (Storyboard) → Prüfer
 - [x] 2. Stimmen: Besetzung durch Sprecher-Regie, Gefühle → emotionale Stimme, alle Zeilen aufnehmen, Test
 - [x] 3. Rohschnitt-Knopf in Station „Schnitt“ (Oberfläche) + Test im Editor
 - [x] 4. **MP4-Export** (Server rendert Zeitleiste: Bilder/Videos, Ton-Mix, Texte/Untertitel inkl. Farsi), Knopf im Editor + Station „Veröffentlichen“
@@ -22,7 +22,7 @@ Regeln:
 - [x] 8. Prozess verkürzen: „Ein-Klick-Film“ (Idee → Rohschnitt in einem Durchlauf), Fortschrittsanzeige
 - [x] 9. Musik & Geräusche: eigene Musik importieren, automatische Lautstärke-Absenkung unter Dialog (Ducking)
 - [ ] 10. Auftrags-Wächter: Aufträge aus der Oberfläche werden automatisch vom Team erledigt
-- [ ] 11. Code-Review aller Module, Fehlerbehandlung, Aufräumen
+- [x] 11. Code-Review aller Module, Fehlerbehandlung, Aufräumen
 - [ ] 12. Kinder-Test der Oberfläche: jede Station mit Screenshot prüfen, Texte vereinfachen
 
 ## Protokoll
@@ -56,3 +56,12 @@ Regeln:
 - 22:10 **Stimmen-Werkzeuge:** Gefühl → Sprechstil (flüsternd/verschmitzt/wütend … bei Stimmen mit Stilen) und Tempo
   (erstes genanntes Gefühl zählt), Aussprache-Feld je Zeile (Untertitel bleibt), Stimmhöhe je Figur (Tief/Normal/Hoch/Kind,
   Rubberband), Kinder unter 13 bekommen automatisch Kind-Stimmhöhe, Probe hören mit Stimmhöhe. Tests 19/19.
+- 22:20 Autor + Sprecher-Regie: Drehbuch-Widersprüche behoben, Leni Kinderstimme (+4), Bahrams „Grün.“ mit eigener Farsi-Stimme.
+- 23:50 Code-Review-Agent: 13 Funde. Alle behoben: Eingaben gingen beim Tippen verloren (Neuladen während Fokus),
+  Editor überschrieb Team-Schnitt (jetzt Versionsprüfung 409 + automatisches Nachladen), Aufnahmen konnten per PUT
+  gelöscht werden (zeilen nur Server), Cache-Aufräumen löschte benutzte Zwischenclips, kaputte TTS-Dateien blieben im Cache
+  (jetzt atomar), Qualität ungeprüft im Dateinamen, veraltete Aufnahmen im Rohschnitt (Hash-Prüfung), Ein-Klick nahm fremden
+  Export, hängende Jobs, Doppelklick-Doppeljobs (Locks), „4s“-Dauern, Untertitel-Sprache, fehlende Audiodatei, „0“ in Karte.
+- 13:55 **Musik-Abteilung (Komponist)**: Filmmusik offline aus Akkorden/Flächen/Bass/Glocken je Szenen-Stimmung
+  (Fröhlich, Ruhig, Traurig, Spannend, Magisch, Still), weiche Übergänge, Hall, Lautstärke, „Andere Melodie“,
+  eigene Musik hochladen. Musik ist Schritt im Ein-Klick-Film. Ganzer Film in HD mit Musik in 103 s. Tests 21/21.

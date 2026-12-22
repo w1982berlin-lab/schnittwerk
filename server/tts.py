@@ -252,7 +252,9 @@ def synthesize(text: str, voice_id: str, out_path: Path, speed: float = 1.0,
     )
 
     is_wav = out_path.suffix.lower() == ".wav"
-    wav_path = out_path if is_wav else out_path.with_name(out_path.stem + ".tts-tmp.wav")
+    # immer erst in eine Zwischendatei – bei Abbruch bleibt keine kaputte Datei unter dem Zielnamen liegen
+    wav_path = out_path.with_name(out_path.stem + f".{os.getpid()}-{threading.get_ident()}.tts-tmp.wav")
+    part_path = out_path.with_name(out_path.stem + f".{os.getpid()}-{threading.get_ident()}.part{out_path.suffix}")
     try:
         with _synth_locks[base]:  # onnx-Session pro Stimme nacheinander nutzen
             with wave.open(str(wav_path), "wb") as wf:
@@ -264,15 +266,18 @@ def synthesize(text: str, voice_id: str, out_path: Path, speed: float = 1.0,
             if not FFMPEG:
                 raise RuntimeError("FFmpeg wurde nicht gefunden - nur .wav moeglich.")
             res = subprocess.run(
-                [FFMPEG, "-y", "-v", "error", "-i", str(wav_path), str(out_path)],
+                [FFMPEG, "-y", "-v", "error", "-i", str(wav_path), str(part_path)],
                 capture_output=True, timeout=120, creationflags=_NO_WINDOW,
             )
             if res.returncode != 0:
                 raise RuntimeError("FFmpeg-Konvertierung fehlgeschlagen: "
                                    + res.stderr.decode("utf-8", "replace")[-400:])
+            part_path.replace(out_path)
+        else:
+            wav_path.replace(out_path)
     finally:
-        if not is_wav:
-            wav_path.unlink(missing_ok=True)
+        wav_path.unlink(missing_ok=True)
+        part_path.unlink(missing_ok=True)
 
     return {
         "path": str(out_path),

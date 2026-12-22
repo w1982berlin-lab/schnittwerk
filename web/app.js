@@ -41,7 +41,9 @@ async function api(method, url, body) {
   if (!res.ok) {
     let msg = res.statusText;
     try { msg = (await res.json()).detail || msg; } catch { /* egal */ }
-    throw new Error(msg);
+    const err = new Error(msg);
+    err.status = res.status;
+    throw err;
   }
   return res.json();
 }
@@ -132,10 +134,28 @@ async function saveNow() {
     S.project.version = r.version;
     $('#saveState').textContent = 'Gespeichert ✓';
   } catch (e) {
+    if (e.status === 409) {                 // das Team hat inzwischen geschnitten → dessen Stand laden
+      toast('🔄 Das Team hat den Schnitt geändert – neuer Stand geladen.');
+      await openProject(S.project.id);
+      return;
+    }
     $('#saveState').textContent = 'Speichern fehlgeschlagen!';
     toast('Speichern fehlgeschlagen: ' + e.message, true);
   }
 }
+
+// Änderungen vom Team (Rohschnitt, Untertitel, Musik …) automatisch übernehmen
+setInterval(async () => {
+  if (!S.project || S.saveTimer || S.playing || document.querySelector('.dragging')) return;
+  try {
+    const v = await api('GET', `/api/projects/${S.project.id}/version`);
+    if (v.version > (S.project.version || 0) && !S.saveTimer && !S.playing) {
+      await openProject(S.project.id);
+      if (typeof loadMedia === 'function') await loadMedia();
+      toast('🔄 Neuer Schnitt vom Team geladen');
+    }
+  } catch { /* Server kurz weg */ }
+}, 2500);
 window.addEventListener('beforeunload', () => {
   if (S.saveTimer && S.project) {
     fetch(`/api/projects/${S.project.id}`, {

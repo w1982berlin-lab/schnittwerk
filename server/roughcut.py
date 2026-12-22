@@ -55,6 +55,16 @@ def _wrap_desc(text: str, w: int, h: int, s: float) -> tuple[list[str], int, int
     return lines, fs, ls
 
 
+def _num(value, default: float = 3.0, low: float = 0.5) -> float:
+    """Dauer tolerant lesen: 4, "4", "4s", "4,5 s" → Zahl; Unsinn/negativ → Standard bzw. Untergrenze."""
+    import re as _re
+    m = _re.search(r"\d+(?:[.,]\d+)?", str(value if value is not None else ""))
+    try:
+        return max(low, float(m.group().replace(",", "."))) if m else default
+    except ValueError:
+        return default
+
+
 def _placeholder(out: Path, w: int, h: int, scene_no: int, shot_no: int, shot: dict, color: str) -> bool:
     """Gestaltete Tafel: großer Titel, Einstellungsart, Beschreibung."""
     if not ff.FFMPEG or not FONT:
@@ -124,8 +134,19 @@ def rough_cut(pid: str, req: RoughCutRequest):
 
     log("Baue den Rohschnitt zusammen ✂️")
     v_clips, a_clips, t_clips = [], [], []
+    scene_times: list[dict] = []
     t = 0.0
     tmpdir = Path(tempfile.mkdtemp(prefix="sw_rough_"))
+    from . import voices as voice_mod
+    figs_by_id = {f["id"]: f for f in data.get("figuren", [])}
+    cast_now = data.get("stimmen", {}).get("besetzung", {})
+
+    def _fresh(rec, z):
+        try:
+            return rec.get("hash") == voice_mod.line_plan(z, cast_now, figs_by_id)["hash"]
+        except Exception:
+            return True                     # im Zweifel vorhandene Aufnahme nehmen
+
     all_media = appmod._load_media()
     known = {m["id"] for m in all_media}
 
@@ -169,6 +190,8 @@ def rough_cut(pid: str, req: RoughCutRequest):
             texts = sub.get("texte", {})
             for z in lines:
                 rec = voices.get(z["id"])
+                if rec and not _fresh(rec, z):         # Text/Stimme geändert → alte Aufnahme nicht benutzen
+                    rec = None
                 dur = 0.0
                 short = len((z.get("text") or "").strip()) <= 8          # z. B. „Sabz!“, „Grün.“
                 if short:
@@ -192,12 +215,12 @@ def rough_cut(pid: str, req: RoughCutRequest):
 
             # 2) Einstellungen der Szene, Dauer passend zu den Stimmen
             my_shots = scene_shots(sc)
-            planned = sum(float(s.get("dauer") or 3) for s in my_shots)
+            planned = sum(_num(s.get("dauer")) for s in my_shots)
             scene_len = max(planned, voice_len, 2.0)
             factor = scene_len / planned if planned else 1
             st = t
             for ni, shot in enumerate(my_shots, 1):
-                dur = float(shot.get("dauer") or 3) * factor
+                dur = _num(shot.get("dauer")) * factor
                 media = shot_image(shot)
                 if not media:
                     key = card_key(si, ni, shot)
@@ -206,6 +229,7 @@ def rough_cut(pid: str, req: RoughCutRequest):
                 v_clips.append({"id": uuid.uuid4().hex[:8], "mediaId": media["id"], "start": round(st, 3),
                                 "in": 0, "dur": round(dur, 3), "volume": 1})
                 st += dur
+            scene_times.append({"id": sc["id"], "start": round(t, 3), "dauer": round(scene_len, 3)})
             t += scene_len
             log(f"Szene {si}/{len(scenes)} geschnitten ✓")
     finally:
@@ -223,7 +247,7 @@ def rough_cut(pid: str, req: RoughCutRequest):
 
     with studio._lock:
         d = studio.load(pid)
-        d["schnitt"] = {**d.get("schnitt", {}), "medien": cache, "laenge": round(t, 2)}
+        d["schnitt"] = {**d.get("schnitt", {}), "medien": cache, "laenge": round(t, 2), "szenen": scene_times}
         studio._set_status(d, "schnitt", "pruefen", req.by)
         studio._log(d, req.by, "schnitt", f"Rohschnitt fertig: {round(t)} Sekunden – schau ihn dir im Schnitt an! 🎬")
         studio._save(pid, d)

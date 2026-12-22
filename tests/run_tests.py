@@ -199,6 +199,45 @@ def rohschnitt():
     assert len(call("GET", "/api/media")) == n_before
 
 
+@test
+def musik_komponieren():
+    pid = CTX["pid"]
+    st = call("GET", f"/api/projects/{pid}/studio")
+    assert [s["id"] for s in st["schnitt"]["szenen"]] == ["sz1", "sz2"]
+    call("PUT", f"/api/projects/{pid}/studio/musik", {"data": {"szenen": {"sz2": "magisch"}, "lautstaerke": 0.3}, "by": "Komponist"})
+    r = call("POST", f"/api/projects/{pid}/studio/musik/komponieren", {"by": "Komponist"})
+    moods = {s["id"]: s["stimmung"] for s in r["szenen"]}
+    assert moods["sz2"] == "magisch" and moods["sz1"] in ("froehlich", "ruhig", "traurig", "spannend", "magisch")
+    p = call("GET", f"/api/projects/{pid}")
+    a2 = [t for t in p["tracks"] if t["kind"] == "audio"][1]["clips"]
+    total = max(c["start"] + c["dur"] for t in p["tracks"] if t["kind"] != "audio" for c in t["clips"])
+    assert len(a2) == 1 and a2[0]["volume"] == 0.3 and abs(a2[0]["dur"] - total) < 0.3, (a2, total)
+    from server import ffmpeg_tools as ff
+    m = next(x for x in call("GET", "/api/media") if x["id"] == a2[0]["mediaId"])
+    assert m["kind"] == "audio" and abs(m["duration"] - total) < 0.3
+    # gleiche Einstellungen → gleiche Datei wiederverwendet (keine neuen Medien)
+    n = len(call("GET", "/api/media"))
+    call("POST", f"/api/projects/{pid}/studio/musik/komponieren", {"by": "Komponist"})
+    assert len(call("GET", "/api/media")) == n
+
+
+@test
+def schutz_vor_ueberschreiben():
+    pid = CTX["pid"]
+    p = call("GET", f"/api/projects/{pid}")
+    old = dict(p)
+    call("PUT", f"/api/projects/{pid}", p)                     # aktueller Stand → ok
+    call("PUT", f"/api/projects/{pid}", old, expect=409)       # veralteter Stand → abgelehnt
+    assert call("GET", f"/api/projects/{pid}/version")["version"] == old["version"] + 1
+    # Aufnahmen (stimmen.zeilen) kann ein Client nicht mit alter/leerer Kopie löschen
+    st = call("GET", f"/api/projects/{pid}/studio")["stimmen"]
+    call("PUT", f"/api/projects/{pid}/studio/stimmen", {"data": {"besetzung": st["besetzung"], "zeilen": {}}, "by": "Mensch"})
+    assert call("GET", f"/api/projects/{pid}/studio")["stimmen"]["zeilen"] == st["zeilen"]
+    call("POST", f"/api/projects/{pid}/export", {"quality": "..\\..\\x"}, expect=400)
+    from server.roughcut import _num
+    assert (_num("4s"), _num("2,5 s"), _num(None), _num("abc")) == (4.0, 2.5, 3.0, 3.0)
+
+
 def _raw(path):
     with urllib.request.urlopen(BASE + path, timeout=30) as r:
         return r.read(), r.headers
@@ -377,7 +416,7 @@ def ein_klick_film():
             break
         time.sleep(0.5)
     assert not j["error"], j["error"]
-    assert [s["state"] for s in j["steps"]] == ["fertig"] * 4, j["steps"]
+    assert [s["state"] for s in j["steps"]] == ["fertig"] * len(j["steps"]) and len(j["steps"]) == 5, j["steps"]
     assert j["progress"] == 1.0 and j["file"]
     path = ROOT / "exports" / Path(j["file"]).name
     try:
