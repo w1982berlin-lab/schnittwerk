@@ -75,6 +75,26 @@ def _motion_for(shot: dict, n: int) -> str:
     return "zoom_in" if n % 2 else "zoom_out"
 
 
+def snap_cuts(bounds: list[float], speech: list[tuple[float, float]], max_shift: float = 1.5,
+              min_len: float = 1.0, pad: float = 0.15) -> list[float]:
+    """Schnitt-Handwerk: liegt ein Bildwechsel mitten in einem gesprochenen Satz, wird er in die nächste
+    Sprechpause verschoben (kurz vor Satzbeginn oder kurz nach Satzende) – höchstens max_shift Sekunden
+    und nur, wenn jede Einstellung mindestens min_len lang bleibt. Anfang und Ende der Szene bleiben fest."""
+    out = list(bounds)
+    for i in range(1, len(out) - 1):
+        b = out[i]
+        hit = next(((s, e) for s, e in speech if s + 0.05 < b < e - 0.05), None)
+        if not hit:
+            continue
+        lo, hi = out[i - 1] + min_len, out[i + 1] - min_len
+        options = [c for c in (hit[0] - pad, hit[1] + pad)
+                   if abs(c - b) <= max_shift and lo <= c <= hi
+                   and not any(s + 0.05 < c < e - 0.05 for s, e in speech)]
+        if options:
+            out[i] = min(options, key=lambda c: abs(c - b))
+    return out
+
+
 def _num(value, default: float = 3.0, low: float = 0.5) -> float:
     """Dauer tolerant lesen: 4, "4", "4s", "4,5 s" → Zahl; Unsinn/negativ → Standard bzw. Untergrenze."""
     import re as _re
@@ -289,6 +309,7 @@ def rough_cut(pid: str, req: RoughCutRequest):
         for si, sc in enumerate(scenes, 1):
             # 1) Stimmen der Szene hintereinander
             lines = [z for z in sc.get("zeilen", []) if z.get("figur_id") and (z.get("text") or "").strip()]
+            first_audio = len(a_clips)
             cursor = t + (0.6 + TITLE_SEC if si == 1 and film_title else 0.4)   # erst Titel, dann Dialog
             sub = data.get("untertitel", {})
             sub_lang = sub.get("im_film", "original")
@@ -323,10 +344,15 @@ def rough_cut(pid: str, req: RoughCutRequest):
             planned = sum(_num(s.get("dauer")) for s in my_shots)
             scene_len = max(planned, voice_len, 2.0)
             factor = scene_len / planned if planned else 1
-            st = t
+            bounds = [t]
+            for shot in my_shots:
+                bounds.append(bounds[-1] + _num(shot.get("dauer")) * factor)
+            bounds[-1] = t + scene_len                 # Rundungsfehler am Szenenende vermeiden
+            speech = [(c["start"], c["start"] + c["dur"]) for c in a_clips[first_audio:]]
+            bounds = snap_cuts(bounds, speech)         # Bildwechsel in Sprechpausen statt mitten im Wort
             first_clip = len(v_clips)
             for ni, shot in enumerate(my_shots, 1):
-                dur = _num(shot.get("dauer")) * factor
+                st, dur = bounds[ni - 1], bounds[ni] - bounds[ni - 1]
                 media = shot_image(shot)
                 if not media:
                     key = card_key(si, ni, shot)
@@ -334,7 +360,6 @@ def rough_cut(pid: str, req: RoughCutRequest):
                     media = _as_media(appmod, img, f"Tafel_S{si}_E{ni}.png", cache, key)
                 v_clips.append({"id": uuid.uuid4().hex[:8], "mediaId": media["id"], "start": round(st, 3),
                                 "in": 0, "dur": round(dur, 3), "volume": 1, "motion": _motion_for(shot, ni)})
-                st += dur
             if len(v_clips) > first_clip:              # Szenenwechsel: kurz ab- und wieder aufblenden
                 v_clips[first_clip]["fade_in"] = 1.0 if si == 1 else FADE
                 v_clips[-1]["fade_out"] = FADE

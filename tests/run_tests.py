@@ -368,6 +368,21 @@ def uebergaenge_zwischen_szenen():
 
 
 @test
+def schnitt_in_sprechpausen():
+    """Bildwechsel wandern in Sprechpausen – nie mitten ins Wort, Einstellungen bleiben >= 1 s, Szenengrenzen fest."""
+    from server.roughcut import snap_cuts
+    assert snap_cuts([0, 3, 6, 9], [(2.0, 4.0), (5.5, 6.5)]) == [0, 1.85, 5.35, 9]
+    assert snap_cuts([0, 3, 6], [(1.0, 5.5)]) == [0, 3, 6]                  # keine Pause nah genug → bleibt
+    assert snap_cuts([0, 1.5, 2.4], [(0.5, 1.9)]) == [0, 1.5, 2.4]          # sonst würde eine Einstellung < 1 s
+    assert snap_cuts([0, 4, 8], [(3.9, 4.6), (4.6, 5.0)]) == [0, 3.75, 8]   # nicht in den nächsten Satz schieben
+    pid = CTX["pid"]
+    p = call("GET", f"/api/projects/{pid}")
+    v1 = sorted(next(t for t in p["tracks"] if t["id"] == "V1")["clips"], key=lambda c: c["start"])
+    for x, y in zip(v1, v1[1:]):
+        assert abs(x["start"] + x["dur"] - y["start"]) < 0.01 and x["dur"] >= 0.99, (x, y)
+
+
+@test
 def titel_und_abspann():
     """Rohschnitt: Filmtitel am Anfang, Abspann-Tafel mit Figuren + Stimmen am Ende, Musik läuft bis zum Schluss."""
     from server.roughcut import credits_lines, _voice_name
