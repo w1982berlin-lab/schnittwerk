@@ -13,6 +13,7 @@ import hashlib
 import shutil
 import tempfile
 import textwrap
+from urllib.parse import unquote
 from concurrent.futures import ThreadPoolExecutor
 import uuid
 from pathlib import Path
@@ -158,7 +159,8 @@ def rough_cut(pid: str, req: RoughCutRequest):
         b = shot.get("bild") or ""
         if not b.startswith("/media/"):
             return None
-        return next((m for m in all_media if m["file"] == Path(b).name or "/media/" + m["file"] == b), None)
+        name = unquote(Path(b).name)                  # Oberfläche speichert URL-kodiert (Leerzeichen → %20)
+        return next((m for m in all_media if m["file"] == name), None)
 
     def card_key(si, ni, shot):
         src = (f"v3|{w}x{h}|{si}|{ni}|{shot.get('einstellung')}|{shot.get('winkel')}|"

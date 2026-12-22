@@ -51,7 +51,7 @@
     orte: { what: 'Wo spielt der Film? Jeder Ort bekommt Licht und Stimmung.', tip: 'Tageszeit und Licht machen viel Stimmung!' },
     look: { what: 'Wie soll der Film aussehen? Stil und Farben für alle Bilder.', tip: 'Das „Zauberwort“ wird jedem Bild mitgegeben – so passt alles zusammen.' },
     storyboard: { what: 'Jede Kameraeinstellung wird geplant – wie ein Comic deines Films.', tip: 'Abwechslung macht spannend: mal weit weg (Totale), mal ganz nah (Groß).' },
-    bilder: { soon: 'Schritt 6', what: 'Für jede Einstellung wird ein Bild gemalt – mit deinen Figuren an deinen Orten.' },
+    bilder: { what: 'Für jede Einstellung wird ein Bild gemalt – mit deinen Figuren an deinen Orten.' },
     animation: { soon: 'Schritt 6', what: 'Die gemalten Bilder fangen an, sich zu bewegen.' },
     stimmen: { what: 'Jede Figur bekommt ihre eigene Stimme – auf Deutsch, Englisch oder Farsi.', tip: 'Klick auf ▶ und hör dir die Stimme an. Passt sie zur Figur?' },
     musik: { what: 'Passende Musik und Geräusche (Schritte, Wind, Türen …) für jede Szene.' },
@@ -395,7 +395,7 @@
       return wrap;
     }
 
-    wrap.append(actionBar(id, st, true));
+    wrap.append(actionBar(id, st, id !== 'bilder'));   // Bilder malt (noch) kein Agent – du setzt sie ein
     if (info.tip) wrap.append(h('div', { class: 'tip' }, h('span', { text: '💡' }), h('div', null, h('b', { text: 'Tipp: ' }), info.tip)));
 
     const content = {
@@ -409,6 +409,7 @@
       stimmen: renderVoices,
       untertitel: renderSubtitles,
       musik: renderMusic,
+      bilder: renderImages,
       veroeffentlichen: renderPublish,
     }[id];
     if (content) wrap.append(content());
@@ -435,7 +436,7 @@
       if (ST.wishMode) wishText.focus();
     };
     const hint = {
-      offen: `Fang selbst an – oder lass ${d.agent} ${avatar(d.agent)} das machen!`,
+      offen: withAi ? `Fang selbst an – oder lass ${d.agent} ${avatar(d.agent)} das machen!` : 'Leg los – du bist dran! 🎮',
       arbeit: `${d.agent} ${avatar(d.agent)} arbeitet gerade daran. Schau rechts im Live-Verlauf zu!`,
       pruefen: 'Das Team ist fertig. Schau es dir an! Passt alles?',
       fertig: 'Diese Station ist geschafft. Du kannst trotzdem noch etwas ändern.',
@@ -905,6 +906,72 @@
         if (typeof S !== 'undefined' && S.project?.id === ST.pid) { await openProject(ST.pid); await loadMedia(); }
       }
     }, 700);
+  }
+
+  // ---------- Bilder
+  function imagePrompt(shot) {
+    const look = ST.data.look || {};
+    return [look.prompt_vorsatz, shot.bild_prompt || shot.beschreibung, look.stil && `style: ${look.stil}`]
+      .filter(Boolean).join(', ');
+  }
+
+  function renderImages() {
+    const wrap = h('div');
+    const shots = ST.data.storyboard || [];
+    if (!shots.length) {
+      wrap.append(h('div', { class: 'empty-big' }, h('span', { class: 'e-icon', text: '🎬' }), 'Zuerst plant die Kamera die Einstellungen (Storyboard).'));
+      return wrap;
+    }
+    const done = shots.filter((x) => x.bild).length;
+    wrap.append(h('div', { class: 'card' },
+      h('div', { class: 'card-head' }, h('span', { class: 'num', text: '🖼️' }),
+        h('div', { style: 'flex:1;font-size:19px;font-weight:800', text: `${done} von ${shots.length} Bildern fertig` })),
+      h('div', { class: 'progress big' }, h('div', { class: 'progress-fill', style: `width:${Math.round(done / shots.length * 100)}%` })),
+      h('div', { class: 'how-row' },
+        h('div', { class: 'how' }, h('b', { text: '1' }), '📋 Bild-Text kopieren'),
+        h('div', { class: 'how' }, h('b', { text: '2' }), '🎨 in ein Mal-Programm einfügen – oder selbst malen'),
+        h('div', { class: 'how' }, h('b', { text: '3' }), '📁 Bild hier einsetzen'))));
+
+    const sceneNo = Object.fromEntries((ST.data.drehbuch.szenen || []).map((sc, i) => [sc.id, i + 1]));
+    const grid = h('div', { class: 'shot-grid' });
+    const perScene = {};
+    shots.forEach((shot) => {
+      const sn = sceneNo[shot.szene_id] || '?';
+      perScene[sn] = (perScene[sn] || 0) + 1;
+      const img = h('div', { class: 'shot-img' + (shot.bild ? '' : ' empty'), text: shot.bild ? '' : '🖼️' });
+      if (shot.bild) img.style.backgroundImage = `url("${shot.bild}")`;
+      const file = h('input', { type: 'file', accept: 'image/*', hidden: true });
+      file.addEventListener('change', async () => {
+        const fl = file.files[0];
+        if (!fl) return;
+        try {
+          const item = await uploadFile(fl);             // aus app.js
+          shot.bild = '/media/' + encodeURIComponent(item.file);
+          save('storyboard');
+          renderMain();
+          notify('🖼️ Bild eingesetzt!');
+          loadMedia?.();
+        } catch (err) { notify(err.message, true); }
+      });
+      grid.append(h('div', { class: 'shot-tile' + (shot.bild ? ' has' : '') },
+        img,
+        h('div', { class: 'shot-cap' },
+          h('b', { text: `Szene ${sn} · Bild ${perScene[sn]}` }), h('span', { class: 'dim', text: ` ${shot.einstellung || ''}` })),
+        h('div', { class: 'shot-desc dim', text: shot.beschreibung || '' }),
+        h('div', { class: 'shot-btns' },
+          h('button', {
+            class: 'big-btn ghost small', title: 'Bild-Beschreibung (Englisch) für ein Mal-Programm kopieren',
+            onclick: async () => {
+              try { await navigator.clipboard.writeText(imagePrompt(shot)); notify('📋 Bild-Text kopiert!'); }
+              catch { prompt('Bild-Text zum Kopieren:', imagePrompt(shot)); }
+            },
+          }, '📋'),
+          h('button', { class: 'big-btn small', onclick: () => file.click() }, shot.bild ? '🔁 Anderes Bild' : '📁 Bild einsetzen'),
+          shot.bild && h('button', { class: 'big-btn ghost small', title: 'Bild entfernen', onclick: () => { shot.bild = ''; save('storyboard'); renderMain(); } }, '✕'),
+          file)));
+    });
+    wrap.append(grid);
+    return wrap;
   }
 
   // ---------- Musik

@@ -60,6 +60,12 @@ Erlaubte Werte in Klammern **exakt** so verwenden (die Oberfläche zeigt sie als
 - `speed` 0.8–1.2, `pitch` Halbtöne −6…+6 (Kinder: +4 bis +5), `voice_<sprache>` = Ersatzstimme für Zeilen in anderer Sprache
 - Aufnehmen: `POST /api/projects/<id>/studio/stimmen/render` (oder in der Oberfläche „Alle Dialoge aufnehmen“)
 
+**musik** (Objekt) – Aufgabe des Komponisten
+`szenen: { <szenen-id>: (froehlich|ruhig|traurig|spannend|magisch|keine) }, lautstaerke (0.25|0.45|0.7), version (Zahl), aus (true/false)`
+- Stimmung je Szene nach der Geschichte wählen (Wendepunkt, Ende!). `version` erhöhen = andere Melodie.
+- Komponieren: `POST /api/projects/<id>/studio/musik/komponieren` mit `{"by":"Komponist"}` (braucht vorher einen Rohschnitt).
+- Felder `datei`, `media_id`, `geplant`, `eigene` setzt der Server.
+
 **untertitel** (Objekt) – Aufgabe des Übersetzers
 `im_film (original|de|en|fa), texte: { <zeilen-id>: {de, en, fa} }`
 - Für **jede** Dialogzeile aus `drehbuch.szenen[].zeilen` (mit `figur_id`) einen Eintrag, Schlüssel = Zeilen-`id`.

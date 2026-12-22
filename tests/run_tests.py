@@ -13,6 +13,7 @@ import tempfile
 import time
 import traceback
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -219,6 +220,26 @@ def musik_komponieren():
     n = len(call("GET", "/api/media"))
     call("POST", f"/api/projects/{pid}/studio/musik/komponieren", {"by": "Komponist"})
     assert len(call("GET", "/api/media")) == n
+
+
+@test
+def eigenes_bild_im_rohschnitt():
+    """Ein eingesetztes Bild ersetzt die Platzhalter-Tafel dieser Einstellung."""
+    from server import ffmpeg_tools as ff
+    pid = CTX["pid"]
+    img = Path(tempfile.gettempdir()) / "sw_test_bild.png"
+    subprocess.run([ff.FFMPEG, "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=0x33aa55:s=640x360", "-frames:v", "1", str(img)], check=True)
+    m = call("POST", "/api/media/import", {"path": str(img)})
+    CTX["bild_media"] = m["id"]
+    st = call("GET", f"/api/projects/{pid}/studio")
+    sb = st["storyboard"]
+    sb[1]["bild"] = "/media/" + urllib.parse.quote(m["file"])
+    call("PUT", f"/api/projects/{pid}/studio/storyboard", {"data": sb, "by": "Mensch"})
+    call("POST", f"/api/projects/{pid}/studio/rohschnitt", {"by": "Cutterin"})
+    v1 = next(t for t in call("GET", f"/api/projects/{pid}")["tracks"] if t["id"] == "V1")["clips"]
+    assert v1[1]["mediaId"] == m["id"], v1[1]
+    assert v1[0]["mediaId"] != m["id"]
+    img.unlink(missing_ok=True)
 
 
 @test
@@ -449,6 +470,8 @@ def aufraeumen():
     st = call("GET", f"/api/projects/{pid}/studio")
     for mid in st.get("schnitt", {}).get("medien", {}).values():
         call("DELETE", f"/api/media/{mid}", expect=200)
+    if CTX.get("bild_media"):
+        call("DELETE", f"/api/media/{CTX['bild_media']}", expect=200)
     if CTX.get("ton_media"):
         call("DELETE", f"/api/media/{CTX['ton_media']}", expect=200)
     call("DELETE", f"/api/projects/{pid}")

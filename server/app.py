@@ -51,6 +51,16 @@ async def _lifespan(_app):
 
 
 app = FastAPI(title="SchnittWerk", version="0.2.0", lifespan=_lifespan)
+
+
+@app.middleware("http")
+async def _no_stale_ui(request, call_next):
+    """Oberfläche (HTML/JS/CSS) immer frisch prüfen – sonst sieht man nach Updates alte Bildschirme."""
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 app.include_router(studio.router)
 app.include_router(voices.router)
 app.include_router(roughcut.router)

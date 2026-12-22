@@ -65,3 +65,8 @@ Regeln:
 - 13:55 **Musik-Abteilung (Komponist)**: Filmmusik offline aus Akkorden/Flächen/Bass/Glocken je Szenen-Stimmung
   (Fröhlich, Ruhig, Traurig, Spannend, Magisch, Still), weiche Übergänge, Hall, Lautstärke, „Andere Melodie“,
   eigene Musik hochladen. Musik ist Schritt im Ein-Klick-Film. Ganzer Film in HD mit Musik in 103 s. Tests 21/21.
+- 14:10 Komponist-Agent: Stimmungen nach Geschichte (traurig → magisch → spannend → ruhig → fröhlich), Musik neu komponiert.
+- 14:35 **Bilder-Station**: alle Einstellungen als Kacheln, „Bild-Text kopieren“ (für kostenlose Mal-Programme),
+  eigenes Bild/Zeichnung einsetzen → ersetzt im Rohschnitt die Platzhalter-Tafel. Fehler behoben: Bildpfade mit
+  Leerzeichen wurden nicht gefunden. Browser zeigte nach Updates alte Oberfläche (Cache) → Server sendet jetzt no-cache.
+  Tests 22/22.
