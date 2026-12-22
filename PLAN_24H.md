@@ -31,7 +31,8 @@ Regeln:
 - [x] 16. Titel am Anfang + Abspann (Figuren, Stimmen, Team) automatisch im Rohschnitt
 - [x] 17. Cutterin-Feinschliff: Bildwechsel in Sprechpausen statt mitten im Satz
 - [x] 18. Titelbild (Poster/Vorschaubild) in „Veröffentlichen“, automatisch beim Ein-Klick-Film
-- [ ] 19. Prüfer-Hinweise umsetzen: sehr kurze Wörter langsamer (tempo 0.85), Orte-Prompts (Klebestreifen, „kein Grün“)
+- [x] 19. Prüfer-Hinweise umsetzen: sehr kurze Wörter langsamer (tempo 0.85), Orte-Prompts (Klebestreifen, „kein Grün“)
+- [x] 20. Tablet-Ansicht (1024 px): ruhige Kopfzeile, schmalere Team-Leiste, unter 820 px ohne Team-Leiste
 
 ## Protokoll
 
@@ -106,3 +107,8 @@ Regeln:
 - 15:41 **Titelbild**: Knopf 🖼️ „Titelbild malen“ in Veröffentlichen (Vorschau + Herunterladen), 1280×720:
   echtes Filmbild als Hintergrund, sonst Neon-Verlauf mit mittigem Textblock; Titel, Logline (max. 2 Zeilen),
   Figuren. Ein-Klick-Film malt es automatisch mit. HD-Film mit sauberen Schnitten fertig. Tests 28/28.
+- 15:47 **Prüfer-Tipps umgesetzt** (Agenten Sprecher-Regie + Szenenbild): 3 sehr kurze Zeilen mit tempo 0.85 neu
+  aufgenommen, Bahrams unbenutzte Ersatzstimme entfernt, Orte: Klebestreifen statt Markenname, Basilikum/Decke/
+  Kastanien-Knospen ohne Grün (Grün nur für den Spross!). Prüfer: orte 8/10 ✓, stimmen 9/10 ✓.
+  Ein-Klick-HD neu (47,6 s, Titelbild automatisch). **Tablet-Ansicht** geprüft (1024×768, Karte/Stimmen/Editor):
+  Kopfzeile aufgeräumt („Vorbereitung0/14“ klebte zusammen), Team-Leiste schmaler, kein Querscrollen.

@@ -12,7 +12,8 @@
 .view-tab.active { color: #04121a; background: var(--accent); border-color: var(--accent); box-shadow: 0 0 16px #1ff4ff88; }
 
 .xp { width: 190px; margin-left: 10px; }
-.xp-label { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: var(--accent-2); letter-spacing: .5px; }
+.xp-label { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; color: var(--accent-2); letter-spacing: .5px; white-space: nowrap; }
+.xp-label #xpLevel { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .xp-bar { height: 9px; border-radius: 6px; background: #0b0c22; border: 1px solid #3a3d7a; overflow: hidden; margin-top: 2px; }
 .xp-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--lime), var(--accent), var(--pink)); box-shadow: 0 0 10px var(--accent); transition: width .6s; }
 
@@ -233,3 +234,17 @@ dialog.oneclick .progress-fill { height: 100%; width: 0; background: linear-grad
 .shot-btns .big-btn:nth-child(2) { flex: 1; }
 .poster-img { display: block; width: 100%; max-width: 640px; margin: 10px auto 0; border-radius: 12px; box-shadow: 0 0 0 2px #1ff4ff44, 0 0 24px #ff3df233; }
 .poster-img[hidden] { display: none; }
+
+/* Tablet (z. B. 1024 px): schmalere Team-Leiste, ruhige Kopfzeile */
+.save-state { white-space: nowrap; }
+@media (max-width: 1180px) {
+  .studio { grid-template-columns: 1fr 236px; }
+  .team-list { gap: 5px; }
+  #projectFormat { display: none; }
+  .xp { width: 150px; }
+  .topbar .project-name { max-width: 150px; }
+}
+@media (max-width: 820px) {
+  .studio { grid-template-columns: 1fr; }
+  .studio > .team-panel { display: none; }
+}
