@@ -1,16 +1,87 @@
-# SchnittWerk
+# 🎬 SchnittWerk – dein KI-Filmstudio
 
-Privater Video-Editor im Browser – mit eingebauter KI-Steuerung.
+Ein eigenes Filmstudio im Browser. **Mensch und KI-Team machen zusammen echte Kurzfilme** –
+vom ersten Einfall bis zum fertigen HD-Video. Bedienbar wie ein Spiel: große Knöpfe, wenig Text,
+immer ein klarer **▶ Weiter**-Knopf.
 
-## Ziel
-- Zeitleiste mit Video-, Audio- und Textspuren
-- Schneiden, Kürzen, Übergänge, Texte, Musik
-- Export als MP4 (Hochkant für Shorts/Reels und Querformat für YouTube)
-- KI-Schnittstelle: Claude Code kann Videos per Befehl zusammenbauen
-- KI-Extras: automatische Untertitel, Stille entfernen, Szenen erkennen
+Alles läuft **kostenlos und offline** auf dem eigenen PC – kein Abo, kein API-Schlüssel.
 
-## Technik
-- Backend: Python + FFmpeg
-- Oberfläche: Browser (läuft lokal auf dem eigenen PC)
+---
 
-Eigene Medien (Videos, Bilder, Musik) werden nie ins Repository hochgeladen.
+## ▶ Starten
+
+1. Doppelklick auf **`SchnittWerk-starten.bat`**
+2. Der Browser öffnet sich von selbst: <http://127.0.0.1:8765>
+3. Das schwarze Fenster offen lassen. Zum Beenden: Fenster schließen.
+
+---
+
+## 🗺️ So entsteht ein Film
+
+```
+  1 VORBEREITUNG          2 PLANUNG        3 PRODUKTION                 4 FERTIG
+ ┌────────────────┐     ┌───────────┐    ┌──────────────────────┐    ┌─────────────────────┐
+ │ 💡 Idee        │     │           │    │ 🖼️ Bilder            │    │ ✂️ Schnitt           │
+ │ ✍️ Drehbuch    │ ──▶ │ 🎬 Story- │──▶ │ 🎞️ Animation         │──▶ │ 🌍 Untertitel        │
+ │ 🎭 Figuren     │     │   board   │    │ 🎙️ Stimmen           │    │ ✅ Qualität (Prüfer) │
+ │ 🏰 Orte        │     │           │    │ 🎵 Musik & Geräusche │    │ 🚀 Veröffentlichen   │
+ │ 🎨 Look        │     └───────────┘    └──────────────────────┘    └─────────────────────┘
+ └────────────────┘
+```
+
+**In jeder Station gilt:** Das KI-Team macht einen Vorschlag → **du** schaust es an →
+✅ *Passt! Fertig* · 🔁 *Noch besser machen* · ✏️ selbst ändern · ⏪ *Früher* (alte Version zurückholen).
+
+---
+
+## 🚀 Ein-Klick-Film
+
+Wenn Drehbuch, Figuren und Storyboard stehen, macht **ein Knopf** den Rest:
+
+```
+🎭 Stimmen verteilen → 🎙️ Dialoge aufnehmen → ✂️ Film schneiden → 🎵 Musik komponieren → 🎞️ Video rendern → 🖼️ Titelbild
+```
+
+Das fertige Video (Schnell oder 💎 HD) und das Titelbild liegen dann in **Veröffentlichen** zum Anschauen und Herunterladen.
+
+---
+
+## 🧰 Was das Studio alles kann
+
+| Bereich | Was passiert |
+|---|---|
+| 🎙️ **Stimmen** | Deutsch, Englisch, Farsi – offline (Piper). Gefühl, Tempo, Tonhöhe (Kinderstimme), eigene Aussprache |
+| ✂️ **Rohschnitt** | Bilder passend zur Sprechlänge, **Schnitte in Sprechpausen**, Ab-/Aufblenden zwischen Szenen, Titel am Anfang, Abspann mit allen Stimmen |
+| 🎞️ **Kamerabewegung** | Zoom, Fahrt, Schwenk, Wackeln auf Standbildern – Vorschau = fertiges Video |
+| 🎵 **Musik & Geräusche** | Musik je Szene nach Stimmung (fröhlich, traurig, spannend …), Regen/Wind/Stadt, Musik wird leiser, wenn jemand spricht |
+| 🌍 **Untertitel** | De/En/Fa, Farsi von rechts nach links, SRT-Datei zum Herunterladen |
+| ✂️ **Editor** | Zeitleiste mit Spuren, Teilen, Kürzen, Texte, Rückgängig, Export als MP4 |
+| ⏪ **Zeitmaschine** | Jede Station merkt sich frühere Versionen – ein Klick holt sie zurück |
+| 🖼️ **Titelbild** | Poster/Vorschaubild automatisch aus Titel, Logline und Figuren |
+
+---
+
+## 🤖 Das KI-Team
+
+Die Agenten (Autor, Dramaturg, Casting, Kamera, Sprecher-Regie, Komponist, Cutterin, Übersetzer, Prüfer …)
+arbeiten über `tools/studio_cli.py`. Ihre Spielregeln stehen in **[tools/AGENT_GUIDE.md](tools/AGENT_GUIDE.md)**.
+Aufträge, die du im Studio vergibst („…, mach das!“), landen in einer Liste und werden vom Team erledigt.
+
+---
+
+## 🔒 Privat & sauber
+
+- Eigene Medien, Projekte, fertige Videos, Zwischenspeicher und Stimm-Modelle werden **nie** hochgeladen
+  (`media/`, `projects/`, `exports/`, `cache/`, `models/` stehen in `.gitignore`).
+- Alle Figuren und Geschichten sind frei erfunden.
+
+## 🧪 Prüfen
+
+```
+.venv\Scripts\python tests\run_tests.py
+```
+Startet alle automatischen Tests gegen den laufenden Server (Stimmen, Schnitt, Musik, Export, Untertitel, Zeitmaschine …).
+
+## Technik (kurz)
+
+Python 3 + FastAPI (Server) · FFmpeg (Video/Ton) · Piper (Stimmen) · numpy (Musik) · Browser-Oberfläche ohne Build-Schritt (`web/`).
