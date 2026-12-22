@@ -10,6 +10,7 @@ Die Länge jeder Szene richtet sich nach den Stimmen (mindestens Storyboard-Daue
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 import tempfile
 import textwrap
@@ -32,6 +33,21 @@ FONT = next((p for p in (Path("C:/Windows/Fonts/bahnschrift.ttf"), Path("C:/Wind
 router = APIRouter()
 
 PALETTE = ["0x1a1c3d", "0x2a1446", "0x0f2b3d", "0x2b1a33", "0x14303a", "0x30203a"]
+
+
+FONT_ARABIC = next((p for p in (Path("C:/Windows/Fonts/segoeui.ttf"), Path("C:/Windows/Fonts/tahoma.ttf"),
+                                Path("C:/Windows/Fonts/arial.ttf")) if p.exists()), None)
+_ARABIC = re.compile(r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]")
+
+
+def font_for(text: str) -> str:
+    """Bahnschrift (Gaming-Look) hat keine persischen Buchstaben → für Farsi Segoe UI (FFmpeg formt + RTL)."""
+    return _ff_path(FONT_ARABIC if FONT_ARABIC and _ARABIC.search(text or "") else FONT)
+
+
+def fit_size(text: str, base: int, width_px: float) -> int:
+    """Schriftgröße so wählen, dass die Zeile in width_px passt (grob: Zeichenbreite ≈ 0,55 × Größe)."""
+    return max(18, min(base, int(width_px / (0.55 * max(1, len(text))))))
 
 
 def _ff_path(p: Path) -> str:
@@ -115,19 +131,19 @@ def _placeholder(out: Path, w: int, h: int, scene_no: int, shot_no: int, shot: d
     lines, fs, ls = _wrap_desc(shot.get("beschreibung") or "", w, h, s)
     desc = "\n".join(lines)
     with tempfile.TemporaryDirectory() as td:
-        files = {}
+        files, fonts = {}, {}
         for k, v in (("t", title), ("k", kind), ("d", desc), ("hint", "Platzhalter – das Bild malt später der Bildmaler")):
             fp = Path(td) / f"{k}.txt"
             fp.write_text(v or " ", encoding="utf-8", newline="\n")   # kein CRLF: sonst doppelte Zeilen
             files[k] = _ff_path(fp)
-        font = _ff_path(FONT)
+            fonts[k] = font_for(v)
         vf = ",".join([
             f"drawbox=x=0:y=0:w=iw:h=ih*0.012:color=0x1ff4ff@0.9:t=fill",
             f"drawbox=x=0:y=ih*0.988:w=iw:h=ih*0.012:color=0xff3df2@0.9:t=fill",
-            f"drawtext=fontfile='{font}':textfile='{files['t']}':fontcolor=0x1ff4ff:fontsize={int(54*s)}:x=(w-tw)/2:y=h*0.16",
-            f"drawtext=fontfile='{font}':textfile='{files['k']}':fontcolor=0xffd23d:fontsize={int(40*s)}:x=(w-tw)/2:y=h*0.27",
-            f"drawtext=fontfile='{font}':textfile='{files['d']}':fontcolor=white:fontsize={int(fs*s)}:line_spacing={int(ls*s)}:x=(w-tw)/2:y=h*0.40",
-            f"drawtext=fontfile='{font}':textfile='{files['hint']}':fontcolor=0x9298c9:fontsize={int(26*s)}:x=(w-tw)/2:y=h*0.90",
+            f"drawtext=expansion=none:fontfile='{fonts['t']}':textfile='{files['t']}':fontcolor=0x1ff4ff:fontsize={int(54*s)}:x=(w-tw)/2:y=h*0.16",
+            f"drawtext=expansion=none:fontfile='{fonts['k']}':textfile='{files['k']}':fontcolor=0xffd23d:fontsize={int(40*s)}:x=(w-tw)/2:y=h*0.27",
+            f"drawtext=expansion=none:fontfile='{fonts['d']}':textfile='{files['d']}':fontcolor=white:fontsize={int(fs*s)}:line_spacing={int(ls*s)}:x=(w-tw)/2:y=h*0.40",
+            f"drawtext=expansion=none:fontfile='{fonts['hint']}':textfile='{files['hint']}':fontcolor=0x9298c9:fontsize={int(26*s)}:x=(w-tw)/2:y=h*0.90",
         ])
         res = ff._run([ff.FFMPEG, "-y", "-v", "error", "-f", "lavfi", "-i", f"color=c={color}:s={w}x{h}:d=1",
                        "-vf", vf, "-frames:v", "1", str(out)])
@@ -163,25 +179,34 @@ def _credits_card(out: Path, w: int, h: int, title: str, lines: list[str]) -> bo
         return False
     s = min(w, h) / 1080
     fs = 40 if len(lines) <= 5 else 32
+    tlines = textwrap.wrap(title or "Unser Film", 34) or ["Unser Film"]
+    if len(tlines) > 2:
+        tlines = [tlines[0], tlines[1][:32].rstrip(" ,.;") + " …"]
+    tfs = min(fit_size(t, 66, 0.9 * 1920) for t in tlines)          # Maße in 1080p-Einheiten (× s)
+    lfs = [min(fs, fit_size(line, fs, 0.9 * 1920)) for line in lines]
     with tempfile.TemporaryDirectory() as td:
-        files = {}
-        for k, v in (("t", title or "Unser Film"), ("m", "MITWIRKENDE"),
+        files, fonts = {}, {}
+        for k, v in (*((f"t{i}", t) for i, t in enumerate(tlines)), ("m", "MITWIRKENDE"),
                      *((f"l{i}", line) for i, line in enumerate(lines)),
                      ("f", "Gemacht im SchnittWerk-Studio  ·  Mensch + KI-Team"),
                      ("g", "Drehbuch · Regie · Kamera · Stimmen · Musik · Schnitt")):
             fp = Path(td) / f"{k}.txt"
             fp.write_text(v, encoding="utf-8", newline="\n")
             files[k] = _ff_path(fp)
-        font = _ff_path(FONT)
+            fonts[k] = font_for(v)
+        tfont = font_for(" ".join(tlines))                 # alle Titelzeilen in derselben Schrift
+        fonts.update({f"t{i}": tfont for i in range(len(tlines))})
         vf = ",".join([
             "drawbox=x=0:y=0:w=iw:h=ih*0.012:color=0x1ff4ff@0.9:t=fill",
             "drawbox=x=0:y=ih*0.988:w=iw:h=ih*0.012:color=0xff3df2@0.9:t=fill",
-            f"drawtext=fontfile='{font}':textfile='{files['t']}':fontcolor=0x1ff4ff:fontsize={int(66*s)}:x=(w-tw)/2:y=h*0.12",
-            f"drawtext=fontfile='{font}':textfile='{files['m']}':fontcolor=0xffd23d:fontsize={int(36*s)}:x=(w-tw)/2:y=h*0.27",
-            *(f"drawtext=fontfile='{font}':textfile='{files[f'l{i}']}':fontcolor=white:fontsize={int(fs*s)}:y_align=font:"
+            *(f"drawtext=expansion=none:fontfile='{fonts[f't{i}']}':textfile='{files[f't{i}']}':fontcolor=0x1ff4ff:"
+              f"fontsize={int(tfs*s)}:y_align=font:x=(w-tw)/2:y=h*{0.10 + i * tfs * 1.35 / 1080 - (len(tlines) - 1) * 0.03:.4f}"
+              for i in range(len(tlines))),
+            f"drawtext=expansion=none:fontfile='{fonts['m']}':textfile='{files['m']}':fontcolor=0xffd23d:fontsize={int(36*s)}:x=(w-tw)/2:y=h*0.27",
+            *(f"drawtext=expansion=none:fontfile='{fonts[f'l{i}']}':textfile='{files[f'l{i}']}':fontcolor=white:fontsize={int(lfs[i]*s)}:y_align=font:"
               f"x=(w-tw)/2:y=h*{0.36 + i * fs * 1.6 / 1080:.4f}" for i in range(len(lines))),
-            f"drawtext=fontfile='{font}':textfile='{files['f']}':fontcolor=0xff3df2:fontsize={int(32*s)}:x=(w-tw)/2:y=h*0.82",
-            f"drawtext=fontfile='{font}':textfile='{files['g']}':fontcolor=0x9298c9:fontsize={int(26*s)}:x=(w-tw)/2:y=h*0.89",
+            f"drawtext=expansion=none:fontfile='{fonts['f']}':textfile='{files['f']}':fontcolor=0xff3df2:fontsize={int(32*s)}:x=(w-tw)/2:y=h*0.82",
+            f"drawtext=expansion=none:fontfile='{fonts['g']}':textfile='{files['g']}':fontcolor=0x9298c9:fontsize={int(26*s)}:x=(w-tw)/2:y=h*0.89",
         ])
         res = ff._run([ff.FFMPEG, "-y", "-v", "error", "-f", "lavfi", "-i", f"color=c=0x0b0a1f:s={w}x{h}:d=1",
                        "-vf", vf, "-frames:v", "1", str(out)])
@@ -342,7 +367,7 @@ def rough_cut(pid: str, req: RoughCutRequest):
             # 2) Einstellungen der Szene, Dauer passend zu den Stimmen
             my_shots = scene_shots(sc)
             planned = sum(_num(s.get("dauer")) for s in my_shots)
-            scene_len = max(planned, voice_len, 2.0)
+            scene_len = max(planned, voice_len, 2.0, TITLE_SEC + 0.8 if si == 1 and film_title else 0)
             factor = scene_len / planned if planned else 1
             bounds = [t]
             for shot in my_shots:

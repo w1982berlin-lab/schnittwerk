@@ -882,7 +882,7 @@
           h('button', { class: 'big-btn small', onclick: async (ev) => {
             ev.target.disabled = true;
             try {
-              await api('POST', `/api/projects/${ST.pid}/studio/${sec}/zurueck`, { index: e.index, by: 'Mensch' });
+              await api('POST', `/api/projects/${ST.pid}/studio/${sec}/zurueck`, { t: e.t, by: 'Mensch' });
               dlg.close();
               await reload();
               renderAll();

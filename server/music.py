@@ -67,15 +67,17 @@ def guess_mood(scene: dict) -> str:
 
 # Geräusche / Atmo je Szene (offline aus gefiltertem Rauschen)
 ATMOS = {"regen": "Regen", "wind": "Wind", "stadt": "Stadt", "keine": "Keine"}
-ATMO_WORDS = [("regen", ("regen", "regnet", "tropfen", "nass", "pfütze")),
-              ("wind", ("wind", "sturm", "böe", "weht")),
-              ("stadt", ("straße", "stadt", "verkehr", "auto", "markt", "bahnhof"))]
+# Wortanfänge (\b…): „Regentropfen“, „verregnet“ ja – „aufregend“, „verschwindet“, „Autor“ nein
+ATMO_WORDS = [("regen", r"\b(regen|regne|verregn|tropfen|nass|pfütze|rain)"),
+              ("wind", r"\b(wind(?!el)|stürm|sturm|böe|weht|wehen\b)"),
+              ("stadt", r"\b(straße|strasse|stadt|verkehr|autos?\b|hupe|markt|bahnhof|innenstadt)")]
 
 
 def guess_atmo(scene: dict) -> str:
+    import re
     text = f"{scene.get('titel', '')} {scene.get('handlung', '')}".lower()
-    for kind, words in ATMO_WORDS:
-        if any(w in text for w in words):
+    for kind, pattern in ATMO_WORDS:
+        if re.search(pattern, text):
             return kind
     return "keine"
 

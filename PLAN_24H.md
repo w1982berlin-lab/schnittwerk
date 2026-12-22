@@ -34,6 +34,7 @@ Regeln:
 - [x] 19. Prüfer-Hinweise umsetzen: sehr kurze Wörter langsamer (tempo 0.85), Orte-Prompts (Klebestreifen, „kein Grün“)
 - [x] 20. Tablet-Ansicht (1024 px): ruhige Kopfzeile, schmalere Team-Leiste, unter 820 px ohne Team-Leiste
 - [x] 21. Zeitmaschine ⏪: frühere Versionen je Bereich zurückholen (letzte 15, Zurückholen selbst umkehrbar)
+- [x] 22. Code-Review der neuen Module (Review-Agent) – 9 Funde, alle behoben
 
 ## Protokoll
 
@@ -117,3 +118,15 @@ Regeln:
   `<id>.studio.verlauf`, kein .json → taucht nicht als Projekt auf). Knopf „⏪ Früher“ in jeder Station → Liste
   „wann · wer · was“ → „↩️ Zurückholen“. Aufnahmen bleiben beim Zurückholen der Stimmen erhalten; leerer
   Anfangszustand zählt nicht als Version. Test + Browser-Check → 29/29.
+- 16:56 **Code-Review (unabhängiger Agent) – 9 Funde, alle behoben:**
+  1. „%“ im Titel/Namen ließ Rohschnitt + Ein-Klick abstürzen (FFmpeg-Platzhalter) → `expansion=none` überall.
+  2. Farsi-Namen/-Titel waren leere Kästchen (Bahnschrift ohne persische Buchstaben) → automatisch Segoe UI für
+     Farsi, FFmpeg formt die Buchstaben korrekt von rechts nach links.
+  3. Clip teilen kopierte die Blenden → Schwarzblende mitten im Bild. Jetzt: Einblende bleibt vorn, Ausblende hinten.
+  4. Zeitmaschine: Tipp-Serien (Autospeichern) verdrängten die KI-Fassung → gleiche Person innerhalb 90 s = eine Version.
+  5. Zurückholen jetzt per Zeitstempel statt Listenplatz (Liste kann sich verschieben); richtiger Autor je Version.
+  6. Lange Titel liefen über den Rand → Umbruch auf 2 Zeilen + automatische Schriftgröße (Titelbild + Abspann).
+  7. Titelbild je Projekt-ID (gleichnamige Projekte teilten sich eine Datei), eindeutige Temp-Datei, Cache-Bust in ns.
+  8. Geräusche-Raten: „aufregend“ → Regen, „Autor“ → Stadt … → jetzt nur ganze Wortanfänge.
+  9. Kurze erste Szene: Titel lief in Szene 2 → Szene 1 mindestens so lang wie der Titel.
+  Neue Tests (Sonderzeichen/Farsi, Tipp-Serie, Zeitstempel) → 30/30. Teilen im Browser geprüft.

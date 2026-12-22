@@ -320,6 +320,7 @@ function overwriteRange(track, clip) {
     if (os >= s && oe <= e) continue;                                     // komplett verdeckt
     if (os < s && oe > e) {                                               // in zwei Teile
       const right = { ...structuredClone(o), id: uid(), start: e, in: o.in + (e - os), dur: oe - e };
+      delete right.fade_in; delete o.fade_out;                            // keine Blende mitten im Bild
       o.dur = s - os;
       out.push(o, right);
       continue;
@@ -369,6 +370,7 @@ function splitAtPlayhead() {
   for (const c of targets) {
     const tr = trackOf(c.id);
     const right = { ...structuredClone(c), id: uid(), start: t, in: c.in + (t - c.start), dur: clipEnd(c) - t };
+    delete right.fade_in; delete c.fade_out;                              // Einblende bleibt vorn, Ausblende hinten
     c.dur = t - c.start;
     tr.clips.push(right);
     tr.clips.sort((a, b) => a.start - b.start);

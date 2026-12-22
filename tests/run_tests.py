@@ -368,6 +368,22 @@ def uebergaenge_zwischen_szenen():
 
 
 @test
+def tafeln_mit_sonderzeichen_und_farsi():
+    """„100%“ im Titel darf nichts kaputt machen; Farsi bekommt eine Schrift mit persischen Buchstaben."""
+    import tempfile as _tf
+    from server.roughcut import _credits_card, font_for, fit_size
+    from server.poster import render_poster
+    from server.music import guess_atmo
+    assert font_for("چراغ سبز") != font_for("Grün")
+    assert fit_size("x" * 200, 92, 1152) < 20 or fit_size("x" * 200, 92, 1152) == 18
+    with _tf.TemporaryDirectory() as td:
+        assert _credits_card(Path(td) / "a.png", 640, 360, "100% Liebe %{pts}", ["سارا  ·  Stimme: X", "Tom"])
+        assert render_poster(Path(td) / "b.png", None, "چراغ سبز " * 6, ["50% Regen"], "mit  علی")
+    assert [guess_atmo({"handlung": t}) for t in ("Ein aufregender Tag", "Der Autor", "verregneter Morgen")] == \
+        ["keine", "keine", "regen"]
+
+
+@test
 def zeitmaschine():
     """Jede Änderung merkt sich den alten Stand; Zurückholen klappt und ist selbst wieder rückgängig machbar."""
     pid = CTX["pid"]
@@ -381,6 +397,17 @@ def zeitmaschine():
     hist2 = call("GET", f"/api/projects/{pid}/studio/idee/verlauf")
     assert hist2[0]["info"] == "Kaputt gemacht"                               # auch das Zurückholen ist umkehrbar
     call("POST", f"/api/projects/{pid}/studio/idee/zurueck", {"index": 99}, expect=404)
+    call("POST", f"/api/projects/{pid}/studio/idee/zurueck", {"t": 123.0}, expect=404)
+    # Tipp-Serie derselben Person = nur EINE neue Version (die Fassung davor bleibt erhalten)
+    n0 = len(call("GET", f"/api/projects/{pid}/studio/idee/verlauf"))
+    cur = call("GET", f"/api/projects/{pid}/studio")["idee"]
+    for i in range(4):
+        call("PUT", f"/api/projects/{pid}/studio/idee", {"data": {**cur, "regeln": f"Entwurf {i}"}, "by": "Dramaturg"})
+    h3 = call("GET", f"/api/projects/{pid}/studio/idee/verlauf")
+    assert len(h3) == n0 + 1 and h3[0]["info"] == cur["titel"], (n0, h3[:3])
+    # Zurückholen per Zeitstempel
+    call("POST", f"/api/projects/{pid}/studio/idee/zurueck", {"t": h3[0]["t"]})
+    assert call("GET", f"/api/projects/{pid}/studio")["idee"].get("regeln", "") == cur.get("regeln", "")
     call("GET", f"/api/projects/{pid}/studio/quatsch/verlauf", expect=400)
     # Stimmen: Zurückholen lässt die Aufnahmen (zeilen) in Ruhe
     zeilen = call("GET", f"/api/projects/{pid}/studio")["stimmen"].get("zeilen", {})

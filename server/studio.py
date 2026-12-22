@@ -161,7 +161,7 @@ def put_section(pid: str, section: str, req: SectionUpdate):
         if section == "stimmen":            # Aufnahmen (zeilen) verwaltet nur der Server – nie mit alter Kopie überschreiben
             req.data = {**req.data, "zeilen": data.get("stimmen", {}).get("zeilen", {})}
         if data.get(section) != req.data:
-            _remember(pid, section, data.get(section), data["depts"].get(section, {}).get("by") or "")
+            _remember(pid, section, data.get(section), req.by)
         data[section] = req.data
         is_human = req.by.lower() in ("mensch", "du", "")
         if req.status:
@@ -176,6 +176,7 @@ def put_section(pid: str, section: str, req: SectionUpdate):
 
 # ---------------------------------------------------------------- Zeitmaschine (frühere Versionen je Bereich)
 HISTORY_KEEP = 15
+BURST_SEC = 90          # wer am Stück weitertippt, erzeugt keine neuen Versionen (sonst wäre die KI-Fassung schnell weg)
 
 
 def _history_path(pid: str) -> Path:
@@ -189,13 +190,18 @@ def _read_history(pid: str) -> dict:
         return {}
 
 
-def _remember(pid: str, section: str, old, by: str) -> None:
-    """Alten Stand eines Bereichs merken, bevor er überschrieben wird (neueste zuerst)."""
-    if old in (None, "", [], {}) or old == _empty_studio().get(section):
-        return                                         # leerer Anfangszustand ist keine „Version“
+def _remember(pid: str, section: str, old, new_by: str, force: bool = False) -> None:
+    """Alten Stand merken, bevor new_by ihn überschreibt (neueste zuerst).
+    „by“ eines Eintrags = wer DIESEN Stand geschrieben hat. Schreibt dieselbe Person innerhalb von BURST_SEC
+    weiter, wird nichts Neues gemerkt – der Stand vor ihrer Tipp-Serie bleibt erhalten."""
+    now = time.time()
     hist = _read_history(pid)
-    entries = [{"t": time.time(), "by": by, "data": old}] + hist.get(section, [])
-    hist[section] = entries[:HISTORY_KEEP]
+    last = hist.setdefault("_zuletzt", {}).get(section) or {}
+    hist["_zuletzt"][section] = {"by": new_by, "t": now}
+    burst = last.get("by") == new_by and now - float(last.get("t") or 0) < BURST_SEC
+    empty = old in (None, "", [], {}) or old == _empty_studio().get(section)   # Anfangszustand ist keine Version
+    if (force or not burst) and not empty:
+        hist[section] = ([{"t": now, "by": last.get("by", ""), "data": old}] + hist.get(section, []))[:HISTORY_KEEP]
     path = _history_path(pid)
     tmp = path.with_suffix(".verlauf.tmp")
     tmp.write_text(json.dumps(hist, ensure_ascii=False), encoding="utf-8")
@@ -225,7 +231,8 @@ def section_history(pid: str, section: str):
 
 
 class RestoreRequest(BaseModel):
-    index: int
+    index: int = -1
+    t: float | None = None   # Zeitstempel des Eintrags – sicherer als die Position (Liste kann sich verschieben)
     by: str = "Mensch"
 
 
@@ -236,13 +243,17 @@ def restore_section(pid: str, section: str, req: RestoreRequest):
         raise HTTPException(400, f"Unbekannter Bereich: {section}")
     with _lock:
         entries = _read_history(pid).get(section, [])
-        if not 0 <= req.index < len(entries):
+        if req.t is not None:
+            hit = next((e for e in entries if abs(float(e["t"]) - req.t) < 1e-6), None)
+        else:
+            hit = entries[req.index] if 0 <= req.index < len(entries) else None
+        if not hit:
             raise HTTPException(404, "Diese Version gibt es nicht (mehr).")
-        old = entries[req.index]["data"]
+        old = hit["data"]
         data = load(pid)
         if section == "stimmen":                       # Aufnahmen bleiben – nur Besetzung & Co. zurück
             old = {**old, "zeilen": data.get("stimmen", {}).get("zeilen", {})}
-        _remember(pid, section, data.get(section), req.by)
+        _remember(pid, section, data.get(section), req.by, force=True)   # Zurückholen immer umkehrbar
         data[section] = old
         _set_status(data, section, "pruefen", req.by)
         _log(data, req.by, section, f"frühere Version zurückgeholt ⏪ ({_summary(section, old)})")

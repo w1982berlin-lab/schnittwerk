@@ -8,6 +8,7 @@ from __future__ import annotations
 import tempfile
 import textwrap
 import time
+import uuid
 from pathlib import Path
 from urllib.parse import quote
 
@@ -16,15 +17,16 @@ from pydantic import BaseModel
 
 from . import ffmpeg_tools as ff
 from . import studio
-from .export import EXPORT_DIR, _safe
-from .roughcut import FONT, _ff_path
+from .export import EXPORT_DIR
+from .roughcut import FONT, _ff_path, fit_size, font_for
 
 router = APIRouter()
 W, H = 1280, 720
 
 
-def poster_path(project_name: str) -> Path:
-    return EXPORT_DIR / f"{_safe(project_name)}_titelbild.png"
+def poster_path(pid: str) -> Path:
+    """Je Projekt-ID eine Datei – zwei Projekte mit gleichem Namen teilen sich kein Titelbild."""
+    return EXPORT_DIR / f"titelbild_{pid}.png"
 
 
 def background_image(appmod, project: dict, data: dict) -> Path | None:
@@ -56,16 +58,22 @@ def poster_texts(data: dict) -> tuple[str, list[str], str]:
 def render_poster(out: Path, bg: Path | None, title: str, lines: list[str], cast: str) -> bool:
     if not ff.FFMPEG or not FONT:
         return False
-    fs_title = 92 if len(title) <= 20 else 72 if len(title) <= 30 else 56
+    tlines = textwrap.wrap(title, 26)[:2] or ["Unser Film"]           # lange Titel: max. 2 Zeilen, kleiner
+    if len(textwrap.wrap(title, 26)) > 2:
+        tlines[1] = tlines[1][:24].rstrip(" ,.;") + " …"
+    fs = min(fit_size(t, 92, 0.9 * W) for t in tlines)
+    lh = fs * 1.1 / H                                                   # Zeilenhöhe als Bildanteil
     with tempfile.TemporaryDirectory() as td:
-        files = {}
-        texts = {"t": title, "c": cast or " ", "b": "SCHNITTWERK STUDIO"}
+        files, fonts = {}, {}
+        texts = {"c": cast or " ", "b": "SCHNITTWERK STUDIO"}
+        texts.update({f"t{i}": t for i, t in enumerate(tlines)})
         texts.update({f"l{i}": line for i, line in enumerate(lines)})
         for k, v in texts.items():
             fp = Path(td) / f"{k}.txt"
             fp.write_text(v, encoding="utf-8", newline="\n")
             files[k] = _ff_path(fp)
-        font = _ff_path(FONT)
+            fonts[k] = font_for(v)                                       # Farsi → Schrift mit persischen Buchstaben
+        fonts.update({f"t{i}": font_for(" ".join(tlines)) for i in range(len(tlines))})   # Titel einheitlich
         if bg:
             src = ["-i", str(bg)]
             base = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,"
@@ -75,19 +83,21 @@ def render_poster(out: Path, bg: Path | None, title: str, lines: list[str], cast
             base = "vignette=PI/4"
         # mit Filmbild: Schrift unten auf dunklem Streifen; ohne: Textblock mittig
         y_t, y_l, y_c = (0.60, 0.79, 0.93) if bg else (0.30, 0.52, 0.70)
+        y_t -= (len(tlines) - 1) * lh                                     # zweizeiliger Titel wächst nach oben
+        txt = "drawtext=expansion=none:fontfile='{f}':textfile='{t}'"   # expansion=none: „100%“ bleibt Text
         draw = [
             base,
             *(["drawbox=x=0:y=ih*0.56:w=iw:h=ih*0.44:color=black@0.45:t=fill"] if bg else
-              [f"drawbox=x=(iw-360)/2:y=ih*{y_t - 0.05:.2f}:w=360:h=3:color=0x1ff4ff@0.8:t=fill",
-               f"drawbox=x=(iw-360)/2:y=ih*{y_c + 0.08:.2f}:w=360:h=3:color=0xff3df2@0.8:t=fill"]),
+              [f"drawbox=x=(iw-360)/2:y=ih*{y_t - 0.05:.3f}:w=360:h=3:color=0x1ff4ff@0.8:t=fill",
+               f"drawbox=x=(iw-360)/2:y=ih*{y_c + 0.08:.3f}:w=360:h=3:color=0xff3df2@0.8:t=fill"]),
             "drawbox=x=0:y=0:w=iw:h=ih*0.012:color=0x1ff4ff@0.9:t=fill",
             "drawbox=x=0:y=ih*0.988:w=iw:h=ih*0.012:color=0xff3df2@0.9:t=fill",
-            f"drawtext=fontfile='{font}':textfile='{files['b']}':fontcolor=0x1ff4ff:fontsize=24:x=(w-tw)/2:y=h*0.06",
-            f"drawtext=fontfile='{font}':textfile='{files['t']}':fontcolor=0xffd23d:fontsize={fs_title}:"
-            f"borderw=4:bordercolor=black@0.7:x=(w-tw)/2:y=h*{y_t}",
-            *(f"drawtext=fontfile='{font}':textfile='{files[f'l{i}']}':fontcolor=white:fontsize=30:y_align=font:"
+            txt.format(f=fonts["b"], t=files["b"]) + ":fontcolor=0x1ff4ff:fontsize=24:x=(w-tw)/2:y=h*0.06",
+            *(txt.format(f=fonts[f"t{i}"], t=files[f"t{i}"]) + f":fontcolor=0xffd23d:fontsize={fs}:y_align=font:"
+              f"borderw=4:bordercolor=black@0.7:x=(w-tw)/2:y=h*{y_t + i * lh:.4f}" for i in range(len(tlines))),
+            *(txt.format(f=fonts[f"l{i}"], t=files[f"l{i}"]) + ":fontcolor=white:fontsize=30:y_align=font:"
               f"x=(w-tw)/2:y=h*{y_l + i * 0.06:.2f}" for i in range(len(lines))),
-            f"drawtext=fontfile='{font}':textfile='{files['c']}':fontcolor=0xff8af5:fontsize=24:x=(w-tw)/2:y=h*{y_c}",
+            txt.format(f=fonts["c"], t=files["c"]) + f":fontcolor=0xff8af5:fontsize=24:x=(w-tw)/2:y=h*{y_c}",
         ]
         res = ff._run([ff.FFMPEG, "-y", "-v", "error", *src, "-vf", ",".join(draw), "-frames:v", "1", str(out)])
     return res.returncode == 0 and out.exists()
@@ -98,13 +108,14 @@ class PosterRequest(BaseModel):
 
 
 def _url(path: Path) -> str:
-    return f"/exports/{quote(path.name)}?v={int(path.stat().st_mtime)}"
+    return f"/exports/{quote(path.name)}?v={path.stat().st_mtime_ns}"
 
 
 @router.get("/api/projects/{pid}/titelbild")
 def get_poster(pid: str):
     from . import app as appmod
-    path = poster_path(appmod.get_project(pid)["name"])
+    appmod.get_project(pid)                            # 404, wenn es das Projekt nicht gibt
+    path = poster_path(pid)
     return {"url": _url(path) if path.is_file() else None}
 
 
@@ -117,8 +128,8 @@ def make_poster(pid: str, req: PosterRequest):
     title, lines, cast = poster_texts(data)
     bg = background_image(appmod, project, data)
     EXPORT_DIR.mkdir(parents=True, exist_ok=True)
-    out = poster_path(project["name"])
-    tmp = out.with_suffix(".part.png")
+    out = poster_path(pid)
+    tmp = out.with_name(f"{out.stem}.{uuid.uuid4().hex[:8]}.part.png")   # eigener Name: parallele Aufrufe stören sich nicht
     if not render_poster(tmp, bg, title, lines, cast):
         tmp.unlink(missing_ok=True)
         raise HTTPException(500, "Titelbild konnte nicht gezeichnet werden (FFmpeg/Schriftart).")
