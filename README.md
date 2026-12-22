@@ -34,12 +34,30 @@ Alles läuft **kostenlos und offline** auf dem eigenen PC – kein Abo, kein API
 
 ---
 
+## 🤖 Ganzes Team, los!
+
+Der schnellste Weg von der Idee zum Film – **zwei Knöpfe**:
+
+```
+ 🤖 Ganzes Team, los!                                        🚀 Ein-Klick-Film
+ ┌───────────────────────────┐                               ┌──────────────────────┐
+ │ „Worum geht es?“          │   💡→✍️→🎭→🏰→🎨→🎬→🎙️→🎵→🌍   │ Stimmen, Schnitt,    │
+ │ 🇩🇪 🇬🇧 🇮🇷   30 s … 3 min    │ ─────────────────────────▶   │ Musik, Video, Poster │
+ │          [🚀 Los!]        │   Team arbeitet: 3 von 9 ✅   │ + 🎯 Film-Check      │
+ └───────────────────────────┘                               └──────────────────────┘
+```
+
+Alle Stationen, die noch nicht fertig sind, bekommen auf einmal ihren Auftrag. Auf der Karte siehst du, wie eine
+Station nach der anderen leuchtet und grün wird. Danach alles anschauen (✅ Passt! oder ändern) – und Ein-Klick-Film.
+
+---
+
 ## 🚀 Ein-Klick-Film
 
 Wenn Drehbuch, Figuren und Storyboard stehen, macht **ein Knopf** den Rest:
 
 ```
-🎭 Stimmen verteilen → 🎙️ Dialoge aufnehmen → ✂️ Film schneiden → 🎵 Musik komponieren → 🎞️ Video rendern → 🖼️ Titelbild
+🎭 Stimmen verteilen → 🎙️ Dialoge aufnehmen → ✂️ Film schneiden → 🎵 Musik komponieren → 🎞️ Video rendern → 🖼️ Titelbild → 🎯 Film-Check
 ```
 
 Das fertige Video (Schnell oder 💎 HD) und das Titelbild liegen dann in **Veröffentlichen** zum Anschauen und Herunterladen.
@@ -58,6 +76,8 @@ Das fertige Video (Schnell oder 💎 HD) und das Titelbild liegen dann in **Ver�
 | ✂️ **Editor** | Zeitleiste mit Spuren, Teilen, Kürzen, Texte, Rückgängig, Export als MP4 |
 | ⏪ **Zeitmaschine** | Jede Station merkt sich frühere Versionen – ein Klick holt sie zurück |
 | 🖼️ **Titelbild** | Poster/Vorschaubild automatisch aus Titel, Logline und Figuren |
+| 🎯 **Film-Check** | Prüft das fertige Video: Länge, Lautstärke (−16 LUFS), keine Übersteuerung, keine schwarzen/stillen Löcher |
+| 🧹 **Aufräumen** | Alte Videos löschen (die neuesten 3 bleiben) – auch einzeln mit 🗑 |
 
 ---
 
